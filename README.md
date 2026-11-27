@@ -4,10 +4,12 @@ Deploy real, pre-tested smart contracts on Avalanche with **your own wallet**.
 
 - **Phase 1:** Next.js + RainbowKit/wagmi + Foundry `SimpleVault` on Fuji
 - **Phase 2:** Supported-chain registry (Fuji + Avalanche mainnet with risk gating), AI-ready contract rules, `POST /api/check-chain`
+- **Phase 3:** Production compile pipeline — `POST /api/compile` returns ABI + bytecode for wallet deploy
 
 Quality agreement: [`rules.md`](rules.md)  
-AI Solidity system-prompt rules: [`prompts/system-contract-rules.md`](prompts/system-contract-rules.md)  
-Chain registry: [`lib/chains.ts`](lib/chains.ts)
+AI Solidity system-prompt rules (incl. deployable output format): [`prompts/system-contract-rules.md`](prompts/system-contract-rules.md)  
+Chain registry: [`lib/chains.ts`](lib/chains.ts)  
+Compile pipeline: [`lib/pipeline/`](lib/pipeline/)
 
 ---
 
@@ -51,6 +53,8 @@ Edit both env files:
 | `FUJI_RPC_URL` | Foundry | Same public RPC is fine for Fuji deploys |
 | `SNOWTRACE_API_KEY` | Verify | Placeholder `verify` often works on Fuji |
 
+Compiler note: solc-js is pinned to **0.8.24** (same as Foundry). See `.env.example` comment for `SOLC_VERSION`.
+
 ---
 
 ## Supported chains
@@ -60,7 +64,7 @@ Edit both env files:
 | Avalanche Fuji Testnet | `43113` | Primary / default |
 | Avalanche C-Chain | `43114` | Real AVAX — UI-locked until “I understand the risks” |
 
-Unsupported chains must be refused (UI + future AI). Use `POST /api/check-chain` or `lib/chains.ts`.
+Unsupported chains must be refused (UI + AI + compile). Use `POST /api/check-chain`, `lib/chains.ts`, or `POST /api/compile` (rejects before solc).
 
 ---
 
@@ -89,6 +93,65 @@ forge test -vv
 ```
 
 Expect all `SimpleVault` tests to pass.
+
+---
+
+## Compile pipeline (Phase 3)
+
+Validates chain + source, compiles with solc-js (OZ from `node_modules`), returns ABI + bytecode. The user’s wallet still deploys.
+
+### Smoke test (no server required)
+
+```bash
+npm run test:compile
+```
+
+Optional HTTP check (with `npm run dev` running):
+
+```bash
+COMPILE_URL=http://localhost:3000/api/compile npm run test:compile
+```
+
+### `POST /api/compile`
+
+```bash
+# Success — SimpleVault fixture on Fuji
+SOURCE=$(jq -Rs . < fixtures/compile/SimpleVault.sol)
+curl -s -X POST http://localhost:3000/api/compile \
+  -H 'content-type: application/json' \
+  -d "{\"source\":$SOURCE,\"contractName\":\"SimpleVault\",\"chainId\":43113}" \
+  | jq '{success, contractName, chainId, bytecode:(.bytecode|length), deployHints, warnings}'
+
+# Unsupported chain — refused before compile
+curl -s -X POST http://localhost:3000/api/compile \
+  -H 'content-type: application/json' \
+  -d "{\"source\":$SOURCE,\"contractName\":\"SimpleVault\",\"chainId\":1}" \
+  | jq '{success, code, message, supportedChains}'
+```
+
+Success shape (abbreviated):
+
+```json
+{
+  "success": true,
+  "abi": [],
+  "bytecode": "0x…",
+  "deployedBytecode": "0x…",
+  "contractName": "SimpleVault",
+  "chainId": 43113,
+  "compiler": { "version": "0.8.24", "evmVersion": "cancun", "optimizer": { "enabled": true, "runs": 200 } },
+  "warnings": [],
+  "deployHints": {
+    "requiresConstructorArgs": false,
+    "constructorInputs": [],
+    "isMainnet": false,
+    "mainnetWarning": null,
+    "estimatedBytecodeSize": 1804
+  }
+}
+```
+
+AI generators must emit raw Solidity in the format described in [`prompts/system-contract-rules.md`](prompts/system-contract-rules.md) (`source` + `contractName` + `chainId`).
 
 ---
 
@@ -143,7 +206,7 @@ Open [http://localhost:3000](http://localhost:3000):
 
 ## `POST /api/check-chain`
 
-Used later by the AI layer to validate deploy targets.
+Used later by the AI layer to validate deploy targets **before** generation.
 
 ```bash
 curl -s -X POST http://localhost:3000/api/check-chain \
@@ -152,23 +215,7 @@ curl -s -X POST http://localhost:3000/api/check-chain \
 
 curl -s -X POST http://localhost:3000/api/check-chain \
   -H 'content-type: application/json' \
-  -d '{"chainId":43114}'
-
-curl -s -X POST http://localhost:3000/api/check-chain \
-  -H 'content-type: application/json' \
   -d '{"chainId":1}'
-```
-
-Response shape:
-
-```json
-{
-  "supported": true,
-  "message": "…",
-  "supportedChains": [
-    { "id": 43113, "name": "…", "isTestnet": true, "warning": null }
-  ]
-}
 ```
 
 ---
@@ -178,10 +225,13 @@ Response shape:
 ```text
 app/                        Next.js App Router UI + API routes
 app/api/check-chain/        Supported-chain check for the AI layer
+app/api/compile/            Validate + solc-js → ABI/bytecode
 components/                 Providers, NetworkSwitcher, OwnerChecker
 lib/chains.ts               Supported-chain registry (source of truth)
+lib/pipeline/               Compile pipeline (validate, solc, post-checks)
 lib/wagmi.ts                RainbowKit/wagmi config from registry
-lib/abis/                   Minimal ABIs for reads
+fixtures/compile/           Compile smoke-test Solidity fixtures
+scripts/test-compile.mjs    npm run test:compile
 contracts/SimpleVault.sol   Reference vault (EVM-portable)
 test/SimpleVault.t.sol
 script/DeploySimpleVault.s.sol
@@ -196,9 +246,11 @@ rules.md
 ## Checklist
 
 - [ ] `forge test` green
+- [ ] `npm run test:compile` green
 - [ ] Fuji AVAX in deployer wallet
 - [ ] Contract deployed; address on Snowtrace Fuji
 - [ ] `cast call … owner()` equals deployer
 - [ ] UI: connected on a supported chain; owner check shows **Match**
 - [ ] Mainnet switcher hidden until risk acknowledgment
-- [ ] `POST /api/check-chain` refuses unsupported IDs and lists supported chains
+- [ ] `POST /api/check-chain` refuses unsupported IDs
+- [ ] `POST /api/compile` succeeds for SimpleVault and refuses bad chain / dangerous source

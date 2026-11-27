@@ -27,6 +27,7 @@ Quality is the requirement. Speed is not an excuse for broken or shallow work.
 
 - Phase 1 proved the stack with hand-written `SimpleVault` deployed via Foundry to Avalanche Fuji.
 - Phase 2 adds a supported-chain registry (Fuji + Avalanche mainnet with UI risk gating) and AI-ready prompt rules.
+- Phase 3 adds `POST /api/compile` (validate → solc-js → ABI/bytecode) as the deployment-prep gate before any wallet deploy UI.
 - Later phases may use an AI agent (API key) to generate Solidity from user requirements.
 - We are **not** locking the product into a handful of fixed contract templates. Quality and deployability are enforced by a strong system prompt and a compile/deploy pipeline, not by forcing every contract into hard-coded molds.
 
@@ -36,15 +37,16 @@ Quality is the requirement. Speed is not an excuse for broken or shallow work.
 
 **Canonical prompt text:** [`prompts/system-contract-rules.md`](prompts/system-contract-rules.md)
 
-Keep that file authoritative for the future AI system prompt. Summary (must stay in sync):
+That file is authoritative for the future AI system prompt, including the **Deployable output contract** section (`source` + `contractName` + `chainId` for `POST /api/compile`). Summary (must stay in sync):
 
 1. Inherit OpenZeppelin `Ownable`, `Pausable`, and `ReentrancyGuard`.
 2. `pause()` only blocks new deposits / contributions; withdraw / refund / claim stay available.
 3. No `selfdestruct`, no `delegatecall`, no unguarded arbitrary external calls.
-4. Constructor sets deployer (`msg.sender`) as owner.
+4. Constructor sets deployer (`msg.sender`) as owner; prefer zero constructor args.
 5. Value-moving functions: `nonReentrant`; deposit-like: `whenNotPaused`.
-6. Solidity `^0.8.20+`; OpenZeppelin imports already in the project; single-file; EVM-portable.
-7. Unsupported chains must be refused with the supported list (see `lib/chains.ts` and `POST /api/check-chain`).
+6. Solidity `^0.8.24` preferred; OpenZeppelin imports already in the project; single-file; EVM-portable.
+7. Unsupported chains must be refused **before** generation (see `lib/chains.ts`, `POST /api/check-chain`).
+8. Emit raw Solidity only (no markdown fences) so `/api/compile` can ingest it directly.
 
 `SimpleVault` is the reference implementation that already follows these rules.
 

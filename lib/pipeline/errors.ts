@@ -74,16 +74,11 @@ export function toCompileErrorResponse(error: unknown): {
     return { body: error.toJSON(), httpStatus: error.httpStatus };
   }
 
-  const message =
-    error instanceof Error && error.message
-      ? "An unexpected server error occurred during compilation."
-      : "An unexpected server error occurred during compilation.";
-
   return {
     body: {
       success: false,
       code: "INTERNAL_ERROR",
-      message,
+      message: "An unexpected server error occurred during compilation.",
     },
     httpStatus: 500,
   };
