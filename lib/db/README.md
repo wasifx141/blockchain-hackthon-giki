@@ -23,6 +23,7 @@ npm run db:push
 ## Notes
 
 - Server-only: import `@/lib/db` / `@/lib/db/deployments` from API routes, never from client components.
-- Schema: `prisma/schema.prisma` → table `deployments`.
-- Columns include optional `source` (Solidity for cross-chain conversion) and `originalDeploymentId` (lineage).
+- Schema: `prisma/schema.prisma` → tables `deployments`, `chat_sessions`, `chat_messages`.
+- Deployments include optional `source` (Solidity for cross-chain conversion) and `originalDeploymentId` (lineage).
+- Chat history is wallet-owned (`chat_sessions.wallet_address`); messages cascade-delete with the session.
 - Generated client lives in `lib/generated/prisma` (created by `prisma generate`).

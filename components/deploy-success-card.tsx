@@ -76,7 +76,7 @@ export function DeploySuccessCard({
         <div className="flex flex-wrap gap-3 pt-1">
           <Link
             href="/dashboard"
-            className="inline-flex h-9 items-center justify-center rounded-md bg-zinc-900 px-3 text-xs font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
+            className="inline-flex h-9 items-center justify-center rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90"
           >
             Open dashboard
           </Link>
@@ -101,15 +101,15 @@ export function DeploySuccessCard({
             </a>
           ) : null}
           <Link
-            href="/"
+            href="/verify"
             className="inline-flex h-9 items-center font-medium underline underline-offset-2"
           >
-            Verify owner() on home
+            Verify owner()
           </Link>
         </div>
       </div>
 
-      <div className="rounded-lg border border-emerald-700/20 bg-white/70 px-3 py-3 text-zinc-900 dark:border-emerald-300/20 dark:bg-zinc-950/60 dark:text-zinc-100">
+      <div className="rounded-lg border border-emerald-700/20 bg-card/60 px-3 py-3 text-foreground">
         <IntegrationPackPanel record={record} compact />
       </div>
     </div>

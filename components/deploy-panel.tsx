@@ -756,7 +756,7 @@ export function DeployPanel() {
 
   if (!hydratedDraft) {
     return (
-      <p className="text-sm text-zinc-500 dark:text-zinc-400">Loading draft…</p>
+      <p className="text-sm text-muted-foreground">Loading draft…</p>
     );
   }
 
@@ -807,7 +807,7 @@ export function DeployPanel() {
       )}
 
       {draft?.summary && !conversionLocked ? (
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+        <p className="text-sm text-muted-foreground">
           Draft from chat: {draft.summary}
         </p>
       ) : null}
@@ -837,11 +837,11 @@ export function DeployPanel() {
       )}
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-sm font-medium uppercase tracking-wide text-zinc-500">
+        <h2 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">
           Contract
         </h2>
         <label className="flex flex-col gap-1.5 text-sm">
-          <span className="font-medium text-zinc-900 dark:text-zinc-100">
+          <span className="font-medium text-foreground">
             Contract name
           </span>
           <input
@@ -852,11 +852,11 @@ export function DeployPanel() {
             }
             disabled={compiling || conversionLocked}
             spellCheck={false}
-            className="h-11 rounded-md border border-zinc-300 bg-white px-3 font-mono text-sm outline-none ring-zinc-400 focus:ring-2 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+            className="h-11 rounded-md border border-border bg-card px-3 font-mono text-sm outline-none ring-ring focus:ring-2 disabled:opacity-60 text-foreground"
           />
         </label>
         <label className="flex flex-col gap-1.5 text-sm">
-          <span className="font-medium text-zinc-900 dark:text-zinc-100">
+          <span className="font-medium text-foreground">
             Target chain ID
           </span>
           <input
@@ -866,9 +866,9 @@ export function DeployPanel() {
               onDraftFieldChange({ chainId: Number(e.target.value) })
             }
             disabled={compiling || conversionLocked}
-            className="h-11 rounded-md border border-zinc-300 bg-white px-3 font-mono text-sm outline-none ring-zinc-400 focus:ring-2 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+            className="h-11 rounded-md border border-border bg-card px-3 font-mono text-sm outline-none ring-ring focus:ring-2 disabled:opacity-60 text-foreground"
           />
-          <span className="text-xs text-zinc-500">
+          <span className="text-xs text-muted-foreground">
             {targetChain
               ? targetChain.name
               : `Unsupported — ${formatSupportedChainsList()}`}
@@ -876,7 +876,7 @@ export function DeployPanel() {
           </span>
         </label>
         <label className="flex flex-col gap-1.5 text-sm">
-          <span className="font-medium text-zinc-900 dark:text-zinc-100">
+          <span className="font-medium text-foreground">
             Solidity source
           </span>
           <textarea
@@ -885,10 +885,10 @@ export function DeployPanel() {
             disabled={compiling || conversionLocked}
             rows={12}
             spellCheck={false}
-            className="resize-y rounded-md border border-zinc-300 bg-white px-3 py-2 font-mono text-xs leading-5 outline-none ring-zinc-400 focus:ring-2 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+            className="resize-y rounded-md border border-border bg-card px-3 py-2 font-mono text-xs leading-5 outline-none ring-ring focus:ring-2 disabled:opacity-60 text-foreground"
           />
           {conversionLocked ? (
-            <span className="text-xs text-zinc-500">
+            <span className="text-xs text-muted-foreground">
               Source locked — same bytes as the original deployment.
             </span>
           ) : null}
@@ -904,7 +904,7 @@ export function DeployPanel() {
               !contractName.trim() ||
               !targetChain
             }
-            className="inline-flex h-11 w-fit items-center justify-center rounded-md bg-zinc-900 px-5 text-sm font-medium text-white hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
+            className="inline-flex h-11 w-fit items-center justify-center rounded-md bg-primary px-5 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {compiling ? "Compiling…" : "Compile & Prepare Deployment"}
           </button>
@@ -943,20 +943,20 @@ export function DeployPanel() {
         )}
 
       {loadingLabel && step !== "compiling" && (
-        <p className="text-sm text-zinc-500 dark:text-zinc-400" role="status">
+        <p className="text-sm text-muted-foreground" role="status">
           {loadingLabel}
         </p>
       )}
 
       {showPostCompile && artifacts && review && (
-        <section className="flex flex-col gap-6 rounded-lg border border-zinc-200 bg-white px-4 py-4 dark:border-zinc-800 dark:bg-zinc-900">
-          <h2 className="text-sm font-medium uppercase tracking-wide text-zinc-500">
+        <section className="flex flex-col gap-6 rounded-2xl border border-border bg-card/40 px-4 py-4">
+          <h2 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">
             Pre-deployment gates
           </h2>
 
           {needsConstructorArgs && (
             <div className="flex flex-col gap-2">
-              <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+              <p className="text-sm font-medium text-foreground">
                 Constructor arguments
               </p>
               {constructorInputs.map((input, index) => (
@@ -964,7 +964,7 @@ export function DeployPanel() {
                   key={`${input.name}-${index}`}
                   className="flex flex-col gap-1 text-sm"
                 >
-                  <span className="font-mono text-xs text-zinc-500">
+                  <span className="font-mono text-xs text-muted-foreground">
                     {input.name || `arg${index}`} ({input.type})
                   </span>
                   <input
@@ -975,7 +975,7 @@ export function DeployPanel() {
                       next[index] = e.target.value;
                       setConstructorArgs(next);
                     }}
-                    className="h-10 rounded-md border border-zinc-300 bg-white px-3 font-mono text-sm outline-none focus:ring-2 dark:border-zinc-700 dark:bg-zinc-950"
+                    className="h-10 rounded-md border border-border bg-background"
                   />
                 </label>
               ))}
@@ -983,7 +983,7 @@ export function DeployPanel() {
           )}
 
           <div className="flex flex-col gap-3">
-            <h3 className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+            <h3 className="text-sm font-medium text-foreground">
               Network
             </h3>
             <NetworkSwitcher />
@@ -1020,7 +1020,7 @@ export function DeployPanel() {
               Deploy Contract
             </button>
           ) : step === "success" ? null : (
-            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            <p className="text-xs text-muted-foreground">
               Deploy Contract stays hidden until every safety check passes
               {step === "deploying" ||
               step === "confirming" ||
@@ -1031,7 +1031,7 @@ export function DeployPanel() {
           )}
 
           {deployTxHash && step !== "success" && (
-            <p className="break-all text-sm text-zinc-700 dark:text-zinc-300">
+            <p className="break-all text-sm text-foreground">
               Tx:{" "}
               {explorerTxUrl(targetChainId, deployTxHash) ? (
                 <a

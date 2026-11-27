@@ -68,9 +68,9 @@ export function OwnerChecker() {
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-sm leading-6 text-zinc-600 dark:text-zinc-400">
+      <p className="text-sm leading-6 text-muted-foreground">
         After you deploy with Foundry, paste the contract address here. We call{" "}
-        <code className="rounded bg-zinc-200/70 px-1 font-mono text-xs dark:bg-zinc-800">
+        <code className="rounded bg-muted px-1 font-mono text-xs bg-muted">
           owner()
         </code>{" "}
         on your current supported network and compare it to your connected
@@ -78,7 +78,7 @@ export function OwnerChecker() {
       </p>
 
       <label className="flex flex-col gap-1.5 text-sm">
-        <span className="font-medium text-zinc-900 dark:text-zinc-100">
+        <span className="font-medium text-foreground">
           Contract address
         </span>
         <input
@@ -88,7 +88,7 @@ export function OwnerChecker() {
           placeholder="0x…"
           spellCheck={false}
           autoComplete="off"
-          className="h-11 rounded-md border border-zinc-300 bg-white px-3 font-mono text-sm text-zinc-900 outline-none ring-zinc-400 placeholder:text-zinc-400 focus:ring-2 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+          className="h-11 rounded-md border border-border bg-card px-3 font-mono text-sm text-foreground outline-none ring-ring placeholder:text-muted-foreground focus:ring-2"
         />
       </label>
 
@@ -99,7 +99,7 @@ export function OwnerChecker() {
       )}
 
       {!isConnected && (
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+        <p className="text-sm text-muted-foreground">
           Connect a wallet to compare against{" "}
           <code className="font-mono text-xs">owner()</code>.
         </p>
@@ -113,9 +113,9 @@ export function OwnerChecker() {
       )}
 
       {canQuery && (
-        <div className="flex flex-col gap-3 rounded-lg border border-zinc-200 bg-white px-4 py-3 dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="flex flex-col gap-3 rounded-lg border border-border bg-card px-4 py-3">
           <div className="flex items-center justify-between gap-3">
-            <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+            <p className="text-sm font-medium text-foreground">
               On-chain owner()
               {currentChain ? ` · ${currentChain.name}` : null}
             </p>
@@ -123,14 +123,14 @@ export function OwnerChecker() {
               type="button"
               onClick={() => refetch()}
               disabled={isFetching}
-              className="text-xs font-medium text-zinc-600 underline-offset-2 hover:underline disabled:opacity-50 dark:text-zinc-300"
+              className="text-xs font-medium text-muted-foreground underline-offset-2 hover:underline disabled:opacity-50 dark:text-muted-foreground"
             >
               {isFetching ? "Reading…" : "Refresh"}
             </button>
           </div>
 
           {isFetching && !onChainOwner && (
-            <p className="font-mono text-sm text-zinc-500">
+            <p className="font-mono text-sm text-muted-foreground">
               Reading {currentChain?.name ?? "chain"}…
             </p>
           )}
@@ -145,7 +145,7 @@ export function OwnerChecker() {
 
           {onChainOwner && (
             <>
-              <p className="break-all font-mono text-sm text-zinc-700 dark:text-zinc-300">
+              <p className="break-all font-mono text-sm text-foreground">
                 {onChainOwner}
               </p>
               {comparison === "match" && (

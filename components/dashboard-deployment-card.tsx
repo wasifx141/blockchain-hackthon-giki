@@ -281,39 +281,39 @@ export function DashboardDeploymentCard({
     isConnected && onCorrectChain && isOwner && !archived && !busy;
 
   return (
-    <article className="flex flex-col gap-3 rounded-lg border border-zinc-200 bg-white px-4 py-4 dark:border-zinc-800 dark:bg-zinc-900">
+    <article className="flex flex-col gap-3 rounded-2xl border border-border bg-card/50 px-5 py-5 shadow-soft">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-50">
+            <h3 className="text-base font-semibold text-foreground">
               {record.contractName}
             </h3>
             <StatusBadge status={status} />
           </div>
           {record.summary ? (
-            <p className="mt-1 text-sm leading-6 text-zinc-600 dark:text-zinc-400">
+            <p className="mt-1 text-sm leading-6 text-muted-foreground">
               {record.summary}
             </p>
           ) : null}
         </div>
-        <p className="shrink-0 text-xs text-zinc-500">
+        <p className="shrink-0 text-xs text-muted-foreground">
           {formatRelativeTime(record.timestamp)}
         </p>
       </div>
 
       <dl className="grid gap-2 text-sm">
         <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
-          <dt className="text-xs font-medium uppercase tracking-wide text-zinc-500">
+          <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
             Address
           </dt>
           <dd className="flex min-w-0 flex-wrap items-center gap-2">
-            <span className="break-all font-mono text-xs text-zinc-800 dark:text-zinc-200">
+            <span className="break-all font-mono text-xs text-foreground">
               {record.address}
             </span>
             <button
               type="button"
               onClick={() => void handleCopyAddress()}
-              className="text-xs font-medium text-zinc-600 underline-offset-2 hover:underline dark:text-zinc-300"
+              className="text-xs font-medium text-muted-foreground underline-offset-2 hover:underline dark:text-muted-foreground"
             >
               {isCopied("address") ? "Copied" : "Copy"}
             </button>
@@ -322,7 +322,7 @@ export function DashboardDeploymentCard({
                 href={explorerUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="text-xs font-medium text-zinc-600 underline-offset-2 hover:underline dark:text-zinc-300"
+                className="text-xs font-medium text-muted-foreground underline-offset-2 hover:underline dark:text-muted-foreground"
               >
                 Explorer
               </a>
@@ -330,22 +330,22 @@ export function DashboardDeploymentCard({
           </dd>
         </div>
         <div>
-          <dt className="inline text-xs font-medium uppercase tracking-wide text-zinc-500">
+          <dt className="inline text-xs font-medium uppercase tracking-wide text-muted-foreground">
             Chain{" "}
           </dt>
-          <dd className="inline text-zinc-800 dark:text-zinc-200">
+          <dd className="inline text-foreground">
             {chain?.name ?? `Chain ${record.chainId}`}{" "}
-            <span className="font-mono text-xs text-zinc-500">
+            <span className="font-mono text-xs text-muted-foreground">
               ({record.chainId})
             </span>
           </dd>
         </div>
         {record.originalDeploymentId ? (
           <div>
-            <dt className="inline text-xs font-medium uppercase tracking-wide text-zinc-500">
+            <dt className="inline text-xs font-medium uppercase tracking-wide text-muted-foreground">
               Converted from{" "}
             </dt>
-            <dd className="inline break-all font-mono text-xs text-zinc-600 dark:text-zinc-400">
+            <dd className="inline break-all font-mono text-xs text-muted-foreground">
               {record.originalDeploymentId}
             </dd>
           </div>
@@ -353,7 +353,7 @@ export function DashboardDeploymentCard({
       </dl>
 
       {!archived && ownerLoading ? (
-        <p className="text-xs text-zinc-500">Checking owner…</p>
+        <p className="text-xs text-muted-foreground">Checking owner…</p>
       ) : null}
       {!archived && ownerError ? (
         <p className="text-xs text-amber-800 dark:text-amber-200">
@@ -396,7 +396,7 @@ export function DashboardDeploymentCard({
             type="button"
             onClick={handlePauseToggle}
             disabled={!canControl || pausedLoading || paused === undefined}
-            className="inline-flex h-9 items-center justify-center rounded-md bg-zinc-900 px-3 text-xs font-medium text-white disabled:cursor-not-allowed disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
+            className="inline-flex h-9 items-center justify-center rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50 hover:bg-primary/90"
           >
             {busy && pendingAction
               ? pendingAction === "pause"
@@ -411,7 +411,7 @@ export function DashboardDeploymentCard({
         <button
           type="button"
           onClick={() => setShowPack((v) => !v)}
-          className="inline-flex h-9 items-center justify-center rounded-md border border-zinc-300 px-3 text-xs font-medium text-zinc-800 dark:border-zinc-600 dark:text-zinc-100"
+          className="inline-flex h-9 items-center justify-center rounded-md border border-border px-3 text-xs font-medium text-foreground dark:border-border dark:text-foreground"
         >
           {showPack ? "Hide integration pack" : "View integration pack"}
         </button>
@@ -421,7 +421,7 @@ export function DashboardDeploymentCard({
             type="button"
             disabled={patchBusy}
             onClick={() => void handleUnarchive()}
-            className="inline-flex h-9 items-center justify-center rounded-md border border-zinc-300 px-3 text-xs font-medium text-zinc-800 disabled:opacity-50 dark:border-zinc-600 dark:text-zinc-100"
+            className="inline-flex h-9 items-center justify-center rounded-md border border-border px-3 text-xs font-medium text-foreground disabled:opacity-50 dark:border-border dark:text-foreground"
           >
             {patchBusy ? "Unarchiving…" : "Unarchive"}
           </button>
@@ -444,13 +444,13 @@ export function DashboardDeploymentCard({
       {!archived ? <DeployToOtherChain record={record} /> : null}
 
       {writeHash ? (
-        <p className="break-all font-mono text-[11px] text-zinc-500">
+        <p className="break-all font-mono text-[11px] text-muted-foreground">
           Tx {(writeHash as Hex).slice(0, 18)}…
         </p>
       ) : null}
 
       {showPack ? (
-        <div className="rounded-md border border-zinc-200 bg-zinc-50 px-3 py-3 dark:border-zinc-700 dark:bg-zinc-950">
+        <div className="rounded-md border border-border bg-muted/40 px-3 py-3 dark:border-border bg-background">
           <IntegrationPackPanel record={record} compact />
         </div>
       ) : null}
@@ -507,7 +507,7 @@ export function DashboardDeploymentCard({
                 setShowArchive(false);
                 setArchiveAck(false);
               }}
-              className="inline-flex h-9 items-center justify-center rounded-md border border-zinc-400/50 px-3 text-xs font-medium"
+              className="inline-flex h-9 items-center justify-center rounded-md border border-border px-3 text-xs font-medium"
             >
               Cancel
             </button>
@@ -525,9 +525,9 @@ function StatusBadge({ status }: { status: StatusKind }) {
     paused:
       "bg-amber-500/15 text-amber-900 dark:text-amber-100 border-amber-500/40",
     archived:
-      "bg-zinc-500/15 text-zinc-700 dark:text-zinc-300 border-zinc-400/40",
+      "bg-muted/400/15 text-foreground border-border",
     unknown:
-      "bg-zinc-500/10 text-zinc-600 dark:text-zinc-400 border-zinc-400/30",
+      "bg-muted/400/10 text-muted-foreground border-border",
   };
   const labels: Record<StatusKind, string> = {
     active: "Active",

@@ -96,7 +96,7 @@ export function DeployToOtherChain({ record }: DeployToOtherChainProps) {
           Deploy to another chain
         </button>
         {!canConvert ? (
-          <p className="text-[11px] leading-5 text-zinc-500">
+          <p className="text-[11px] leading-5 text-muted-foreground">
             Source not stored — redeploy once from /chat → /deploy to enable
             conversion.
           </p>
@@ -147,7 +147,7 @@ export function DeployToOtherChain({ record }: DeployToOtherChainProps) {
           value={targetChainId ?? ""}
           onChange={(e) => setTargetChainId(Number(e.target.value))}
           disabled={busy || targets.length === 0}
-          className="h-9 rounded-md border border-sky-500/40 bg-white px-2 text-sm text-zinc-900 outline-none disabled:opacity-60 dark:bg-zinc-950 dark:text-zinc-100"
+          className="h-9 rounded-md border border-sky-500/40 bg-background px-2 text-sm text-foreground outline-none disabled:opacity-60"
         >
           {targets.length === 0 ? (
             <option value="">No targets available</option>
@@ -194,7 +194,7 @@ export function DeployToOtherChain({ record }: DeployToOtherChainProps) {
           type="button"
           disabled={busy}
           onClick={handleCancel}
-          className="inline-flex h-9 items-center justify-center rounded-md border border-zinc-400/50 px-3 text-xs font-medium"
+          className="inline-flex h-9 items-center justify-center rounded-md border border-border px-3 text-xs font-medium"
         >
           Cancel
         </button>

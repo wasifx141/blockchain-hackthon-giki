@@ -21,6 +21,11 @@ export type ChatRequest = {
    * model can fix the contract without pasting a full solc dump into `message`.
    */
   compileError?: ChatCompileError;
+  /**
+   * Connected wallet — when set, the turn is persisted to Neon chat history
+   * and prior DB messages hydrate the in-memory AI store.
+   */
+  walletAddress?: string;
 };
 
 /**

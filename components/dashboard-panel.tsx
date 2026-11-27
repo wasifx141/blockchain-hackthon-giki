@@ -92,12 +92,12 @@ export function DashboardPanel() {
 
   if (!isConnected || !address) {
     return (
-      <div className="rounded-lg border border-zinc-200 bg-white px-4 py-4 text-sm text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">
+      <div className="rounded-2xl border border-dashed border-border bg-card/40 px-4 py-4 text-sm text-muted-foreground">
         <p>
           Connect the wallet that owns your deployments to see them here
           {status === "connecting" ? " (connecting…)" : "."}
         </p>
-        <p className="mt-2 text-xs text-zinc-500">
+        <p className="mt-2 text-xs text-muted-foreground">
           New deploys from{" "}
           <Link href="/deploy" className="underline underline-offset-2">
             /deploy
@@ -111,35 +111,37 @@ export function DashboardPanel() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+        <p className="text-sm text-muted-foreground">
           Showing contracts owned by{" "}
-          <span className="break-all font-mono text-xs text-zinc-800 dark:text-zinc-200">
+          <span className="break-all font-mono text-xs text-foreground">
             {address}
           </span>
         </p>
-        <label className="flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300">
+        <label className="flex items-center gap-2 text-sm text-foreground">
           <input
             type="checkbox"
             checked={showArchived}
             onChange={(e) => setShowArchived(e.target.checked)}
-            className="h-4 w-4"
+            className="h-4 w-4 accent-primary"
           />
           Show archived
           {archivedCount > 0 ? (
-            <span className="text-xs text-zinc-500">({archivedCount})</span>
+            <span className="text-xs text-muted-foreground">
+              ({archivedCount})
+            </span>
           ) : null}
         </label>
       </div>
 
       {loading ? (
-        <p className="text-sm text-zinc-500 dark:text-zinc-400" role="status">
+        <p className="text-sm text-muted-foreground" role="status">
           Loading deployments…
         </p>
       ) : null}
 
       {error ? (
         <div
-          className="rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-800 dark:text-red-200"
+          className="rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive"
           role="alert"
         >
           <p>{error}</p>
@@ -154,7 +156,7 @@ export function DashboardPanel() {
       ) : null}
 
       {!loading && !error && visible.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-zinc-300 px-4 py-6 text-sm text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">
+        <div className="rounded-2xl border border-dashed border-border px-4 py-6 text-sm text-muted-foreground">
           {showArchived ? (
             <p>No deployments (including archived) for this wallet yet.</p>
           ) : archivedCount > 0 ? (

@@ -51,6 +51,15 @@ export function resetChatSessionId(): string {
   return id;
 }
 
+/** Restore a known session id (e.g. from History). */
+export function setChatSessionId(id: string): void {
+  const trimmed = id.trim();
+  if (!trimmed) return;
+  if (canUseStorage()) {
+    sessionStorage.setItem(CHAT_SESSION_STORAGE_KEY, trimmed);
+  }
+}
+
 export function saveDeployDraft(
   draft: Omit<DeployDraft, "updatedAt">,
 ): DeployDraft {

@@ -1,7 +1,8 @@
 "use client";
 
 /**
- * Shared chrome: brand, route nav, ConnectButton.
+ * Legacy shared chrome (kept for compatibility).
+ * Workspace pages use AppSidebar + AppTopbar instead.
  */
 import { ConnectButton } from "@rainbow-me/rainbowkit";
 import Link from "next/link";
@@ -9,7 +10,7 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 
 const NAV = [
-  { href: "/", label: "Verify" },
+  { href: "/verify", label: "Verify" },
   { href: "/chat", label: "Generate" },
   { href: "/deploy", label: "Deploy" },
   { href: "/dashboard", label: "Dashboard" },
@@ -25,40 +26,35 @@ export function AppShell({ children, phaseLabel }: AppShellProps) {
   const pathname = usePathname();
 
   return (
-    <div className="flex flex-1 flex-col bg-zinc-50 font-sans dark:bg-zinc-950">
-      <header className="flex flex-col gap-3 border-b border-zinc-200 px-6 py-4 dark:border-zinc-800 sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex flex-1 flex-col bg-background font-sans">
+      <header className="flex flex-col gap-3 border-b border-border px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-8">
           <div>
             <Link
               href="/"
-              className="text-lg font-semibold tracking-tight text-zinc-900 dark:text-zinc-50"
+              className="text-lg font-semibold tracking-tight text-foreground"
             >
               ChainPilot
             </Link>
             {phaseLabel ? (
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                {phaseLabel}
-              </p>
+              <p className="text-xs text-muted-foreground">{phaseLabel}</p>
             ) : (
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              <p className="text-xs text-muted-foreground">
                 Avalanche · your wallet
               </p>
             )}
           </div>
           <nav className="flex flex-wrap gap-1" aria-label="Primary">
             {NAV.map((item) => {
-              const active =
-                item.href === "/"
-                  ? pathname === "/"
-                  : pathname.startsWith(item.href);
+              const active = pathname.startsWith(item.href);
               return (
                 <Link
                   key={item.href}
                   href={item.href}
                   className={
                     active
-                      ? "rounded-md bg-zinc-900 px-3 py-1.5 text-sm font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
-                      : "rounded-md px-3 py-1.5 text-sm font-medium text-zinc-600 transition hover:bg-zinc-200/70 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                      ? "rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground"
+                      : "rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground"
                   }
                 >
                   {item.label}

@@ -36,7 +36,7 @@ export function DeployGateList({
 
   return (
     <div className="flex flex-col gap-3">
-      <h3 className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+      <h3 className="text-sm font-medium text-foreground">
         Safety checks
       </h3>
       <ul className="flex flex-col gap-2">
@@ -65,14 +65,14 @@ export function DeployGateList({
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex flex-col gap-0.5">
-                  <p className="font-medium text-zinc-900 dark:text-zinc-100">
+                  <p className="font-medium text-foreground">
                     <span className="mr-2 font-mono text-xs">
                       {gate.ok ? "OK" : "BLOCKED"}
                     </span>
                     {DEPLOY_GATE_LABELS[id]}
                   </p>
                   {gate.message ? (
-                    <p className="text-xs leading-5 text-zinc-600 dark:text-zinc-400">
+                    <p className="text-xs leading-5 text-muted-foreground">
                       {gate.message}
                     </p>
                   ) : null}
@@ -88,14 +88,14 @@ export function DeployGateList({
           type="button"
           onClick={onSwitchChain}
           disabled={switching}
-          className="inline-flex h-10 w-fit items-center justify-center rounded-md bg-zinc-900 px-4 text-sm font-medium text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
+          className="inline-flex h-10 w-fit items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground disabled:opacity-50 hover:bg-primary/90"
         >
           {switching ? "Switching…" : `Switch to ${target.name}`}
         </button>
       ) : null}
 
       {showFaucets ? (
-        <div className="rounded-md border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-700 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-300">
+        <div className="rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-foreground dark:border-border bg-background dark:text-muted-foreground">
           <p className="font-medium">Get Fuji test AVAX</p>
           <ul className="mt-1 list-disc space-y-1 pl-4">
             {FUJI_FAUCET_LINKS.map((link) => (

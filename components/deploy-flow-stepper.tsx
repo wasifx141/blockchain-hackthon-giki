@@ -36,7 +36,7 @@ export function DeployFlowStepper({ step }: DeployFlowStepperProps) {
 
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-xs font-medium uppercase tracking-wide text-zinc-500">
+      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
         Deploy flow
         {step === "failed" ? (
           <span className="ml-2 normal-case tracking-normal text-red-600 dark:text-red-400">
@@ -53,10 +53,10 @@ export function DeployFlowStepper({ step }: DeployFlowStepperProps) {
               key={id}
               className={
                 active
-                  ? "rounded-md bg-zinc-900 px-2 py-1 text-xs font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
+                  ? "rounded-md bg-primary px-2 py-1 text-xs font-medium text-primary-foreground"
                   : done
                     ? "rounded-md bg-emerald-500/15 px-2 py-1 text-xs font-medium text-emerald-800 dark:text-emerald-200"
-                    : "rounded-md bg-zinc-200/70 px-2 py-1 text-xs text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400"
+                    : "rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground bg-muted dark:text-muted-foreground"
               }
             >
               {DEPLOY_FLOW_STEP_LABELS[id]}

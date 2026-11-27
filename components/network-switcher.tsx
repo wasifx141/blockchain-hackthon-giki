@@ -67,7 +67,7 @@ export function NetworkSwitcher() {
   if (!isConnected) {
     return (
       <div className="flex flex-col gap-3">
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+        <p className="text-sm text-muted-foreground">
           Connect a wallet to continue. Supported networks:{" "}
           {formatSupportedChainsList()}.
         </p>
@@ -104,7 +104,7 @@ export function NetworkSwitcher() {
       )}
 
       <div className="flex flex-col gap-2">
-        <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+        <p className="text-sm font-medium text-foreground">
           Switch network
         </p>
         <div className="flex flex-wrap gap-2">
@@ -116,7 +116,7 @@ export function NetworkSwitcher() {
                 type="button"
                 onClick={() => handleSwitch(chain.id)}
                 disabled={isPending || active}
-                className="inline-flex h-10 items-center justify-center rounded-md bg-zinc-900 px-4 text-sm font-medium text-white transition hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
+                className="inline-flex h-10 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {active
                   ? `On ${chain.name}`

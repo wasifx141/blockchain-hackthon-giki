@@ -65,7 +65,7 @@ function extractImportPaths(source: string): string[] {
 /**
  * Find non-abstract contract declarations (interfaces use a different keyword).
  */
-function findDeployableContracts(source: string): string[] {
+export function findDeployableContracts(source: string): string[] {
   const names: string[] = [];
   const contractRe =
     /\b(abstract\s+)?contract\s+([A-Za-z_][A-Za-z0-9_]*)\b/g;

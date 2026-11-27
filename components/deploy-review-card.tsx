@@ -26,54 +26,54 @@ export function DeployReviewCard({
   disabled,
 }: DeployReviewCardProps) {
   return (
-    <div className="flex flex-col gap-4 rounded-lg border border-zinc-200 bg-zinc-50 px-4 py-4 dark:border-zinc-700 dark:bg-zinc-950">
-      <h3 className="text-sm font-medium uppercase tracking-wide text-zinc-500">
+    <div className="flex flex-col gap-4 rounded-lg border border-border bg-muted/40 px-4 py-4 dark:border-border bg-background">
+      <h3 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">
         Review before deploy
       </h3>
 
       <dl className="grid gap-3 text-sm">
         <div>
-          <dt className="text-xs font-medium uppercase tracking-wide text-zinc-500">
+          <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
             Contract
           </dt>
-          <dd className="mt-0.5 font-mono text-zinc-900 dark:text-zinc-100">
+          <dd className="mt-0.5 font-mono text-foreground">
             {review.contractName}
           </dd>
         </div>
         <div>
-          <dt className="text-xs font-medium uppercase tracking-wide text-zinc-500">
+          <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
             Network
           </dt>
-          <dd className="mt-0.5 text-zinc-900 dark:text-zinc-100">
+          <dd className="mt-0.5 text-foreground">
             {review.networkName}{" "}
-            <span className="font-mono text-xs text-zinc-500">
+            <span className="font-mono text-xs text-muted-foreground">
               (chain ID {review.chainId})
             </span>
           </dd>
         </div>
         <div>
-          <dt className="text-xs font-medium uppercase tracking-wide text-zinc-500">
+          <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
             Owner after deploy
           </dt>
-          <dd className="mt-0.5 break-all font-mono text-xs text-zinc-900 dark:text-zinc-100">
+          <dd className="mt-0.5 break-all font-mono text-xs text-foreground">
             {review.ownerAddress}
           </dd>
         </div>
         <div>
-          <dt className="text-xs font-medium uppercase tracking-wide text-zinc-500">
+          <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
             What it does
           </dt>
-          <dd className="mt-0.5 leading-6 text-zinc-800 dark:text-zinc-200">
+          <dd className="mt-0.5 leading-6 text-foreground">
             {review.summary}
           </dd>
         </div>
         {behaviorNotes.length > 0 ? (
           <div>
-            <dt className="text-xs font-medium uppercase tracking-wide text-zinc-500">
+            <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
               Key behavior
             </dt>
             <dd className="mt-1">
-              <ul className="list-disc space-y-1 pl-5 text-zinc-700 dark:text-zinc-300">
+              <ul className="list-disc space-y-1 pl-5 text-foreground">
                 {behaviorNotes.map((note) => (
                   <li key={note}>{note}</li>
                 ))}
@@ -83,10 +83,10 @@ export function DeployReviewCard({
         ) : null}
         {constructorInputs.length > 0 ? (
           <div>
-            <dt className="text-xs font-medium uppercase tracking-wide text-zinc-500">
+            <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
               Constructor parameters
             </dt>
-            <dd className="mt-1 space-y-1 font-mono text-xs text-zinc-700 dark:text-zinc-300">
+            <dd className="mt-1 space-y-1 font-mono text-xs text-foreground">
               {constructorInputs.map((input, index) => (
                 <p key={`${input.name}-${index}`}>
                   {input.name || `arg${index}`} ({input.type}) ={" "}
@@ -97,22 +97,22 @@ export function DeployReviewCard({
           </div>
         ) : null}
         <div>
-          <dt className="text-xs font-medium uppercase tracking-wide text-zinc-500">
+          <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
             Estimated gas fee
           </dt>
-          <dd className="mt-0.5 font-mono text-zinc-900 dark:text-zinc-100">
+          <dd className="mt-0.5 font-mono text-foreground">
             {review.estimatedGasFeeLabel ?? "Pending simulation…"}
           </dd>
         </div>
       </dl>
 
-      <label className="flex cursor-pointer items-start gap-3 text-sm leading-6 text-zinc-800 dark:text-zinc-200">
+      <label className="flex cursor-pointer items-start gap-3 text-sm leading-6 text-foreground">
         <input
           type="checkbox"
           checked={immutableAck}
           disabled={disabled}
           onChange={(event) => onImmutableAckChange(event.target.checked)}
-          className="mt-1 h-4 w-4 shrink-0 rounded border-zinc-400"
+          className="mt-1 h-4 w-4 shrink-0 rounded border-border"
         />
         <span>
           I understand this contract will be immutable once deployed. I cannot

@@ -27,12 +27,12 @@ export function DeployCompileStatus({
   if (compiling) {
     return (
       <div
-        className="flex flex-col gap-2 rounded-lg border border-zinc-300 bg-zinc-100 px-4 py-3 text-sm text-zinc-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+        className="flex flex-col gap-2 rounded-lg border border-border bg-card px-4 py-3 text-sm text-foreground"
         role="status"
         aria-live="polite"
       >
         <p className="font-medium">Compiling…</p>
-        <p className="text-xs text-zinc-500 dark:text-zinc-400">
+        <p className="text-xs text-muted-foreground">
           Running validate → solc via{" "}
           <code className="font-mono">POST /api/compile</code>. Artifacts are
           cleared until this finishes.
@@ -76,7 +76,7 @@ export function DeployCompileStatus({
   const chain = getSupportedChain(artifacts.chainId);
 
   return (
-    <div className="flex flex-col gap-3 rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-4 py-3 text-sm text-zinc-800 dark:text-zinc-100">
+    <div className="flex flex-col gap-3 rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-4 py-3 text-sm text-foreground dark:text-foreground">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="font-medium text-emerald-900 dark:text-emerald-100">
           Compile ready
@@ -120,7 +120,7 @@ export function DeployCompileStatus({
             {artifacts.deployHints.constructorInputs.length} argument(s).
           </p>
         ) : (
-          <p className="text-xs text-zinc-500">No constructor arguments.</p>
+          <p className="text-xs text-muted-foreground">No constructor arguments.</p>
         )}
         {artifacts.deployHints.mainnetWarning ? (
           <p className="text-amber-800 dark:text-amber-200">
@@ -129,7 +129,7 @@ export function DeployCompileStatus({
         ) : null}
       </dl>
       {artifacts.warnings.length > 0 ? (
-        <ul className="list-disc pl-5 text-xs text-zinc-500">
+        <ul className="list-disc pl-5 text-xs text-muted-foreground">
           {artifacts.warnings.map((w) => (
             <li key={w}>{w}</li>
           ))}

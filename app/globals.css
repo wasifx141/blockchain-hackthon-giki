@@ -1,26 +1,350 @@
+/*
+ * ChainPilot global styles (Tailwind v4 + Lovable design tokens).
+ *
+ * - Keep @import "tailwindcss" (Next/Turbopack). Do NOT use Lovable's
+ *   `@import "tailwindcss" source(none)` / `@source` Vite-only directives.
+ * - Existing zinc-utility pages still work; new UI uses semantic tokens below.
+ * - RainbowKit styles stay imported from components/providers.tsx.
+ */
 @import "tailwindcss";
+@import "tw-animate-css";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Design system: oklch tokens on shadcn variables + ChainPilot custom tokens.
+ * :root = dark default (black & gold soft-glass). .light overrides for light mode.
+ */
 
 @theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+  --radius-3xl: calc(var(--radius) + 12px);
+  --radius-4xl: calc(var(--radius) + 16px);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-ring-offset-background: var(--background);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-glow: var(--primary-glow);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-ink: var(--ink);
+  --color-ink-foreground: var(--ink-foreground);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-border: var(--ink-border);
+  /* Map to next/font CSS variables from app/layout.tsx */
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-display: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --shadow-soft: 0 1px 1px oklch(0 0 0 / 20%), 0 10px 30px -18px oklch(0 0 0 / 45%);
+  --shadow-elevated: inset 0 1px 0 oklch(1 0 0 / 5%), 0 24px 60px -30px oklch(0 0 0 / 55%);
+  --shadow-button: inset 0 1px 0 oklch(1 0 0 / 35%), 0 8px 24px -8px color-mix(in oklab, var(--primary) 55%, transparent);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+/* Dark is the default theme (matches Lovable ChainPilot). */
+:root {
+  color-scheme: dark;
+  --radius: 0.875rem;
+  --background: oklch(0.13 0.004 80);
+  --foreground: oklch(0.95 0.012 85);
+  --card: oklch(0.18 0.006 80);
+  --card-foreground: oklch(0.95 0.012 85);
+  --popover: oklch(0.17 0.006 80);
+  --popover-foreground: oklch(0.95 0.012 85);
+  --primary: oklch(0.8 0.13 85);
+  --primary-foreground: oklch(0.16 0.02 80);
+  --primary-soft: oklch(0.8 0.13 85 / 12%);
+  --primary-glow: oklch(0.9 0.11 95);
+  --secondary: oklch(0.21 0.006 80);
+  --secondary-foreground: oklch(0.92 0.012 85);
+  --muted: oklch(0.21 0.006 80);
+  --muted-foreground: oklch(0.68 0.02 85);
+  --accent: oklch(0.24 0.012 80);
+  --accent-foreground: oklch(0.95 0.012 85);
+  --destructive: oklch(0.65 0.2 25);
+  --destructive-foreground: oklch(0.98 0 0);
+  --success: oklch(0.74 0.15 155);
+  --success-soft: oklch(0.74 0.15 155 / 14%);
+  --warning: oklch(0.8 0.15 70);
+  --warning-soft: oklch(0.8 0.15 70 / 14%);
+  --ink: oklch(0.09 0.003 80);
+  --ink-foreground: oklch(0.93 0.012 85);
+  --ink-muted: oklch(0.64 0.02 85);
+  --ink-border: oklch(0.26 0.01 80);
+  --border: oklch(1 0 0 / 5%);
+  --input: oklch(1 0 0 / 12%);
+  --ring: oklch(0.8 0.13 85);
+  --chart-1: oklch(0.8 0.13 85);
+  --chart-2: oklch(0.62 0.01 85);
+  --chart-3: oklch(0.5 0.008 85);
+  --chart-4: oklch(0.72 0.012 85);
+  --chart-5: oklch(0.42 0.006 85);
+  --sidebar: oklch(0.15 0.005 80);
+  --sidebar-foreground: oklch(0.85 0.015 85);
+  --sidebar-primary: oklch(0.8 0.13 85);
+  --sidebar-primary-foreground: oklch(0.16 0.02 80);
+  --sidebar-accent: oklch(0.8 0.13 85 / 12%);
+  --sidebar-accent-foreground: oklch(0.95 0.012 85);
+  --sidebar-border: oklch(1 0 0 / 4%);
+  --sidebar-ring: oklch(0.8 0.13 85);
+  --gradient-primary: linear-gradient(135deg, var(--primary-glow), var(--primary) 50%, oklch(0.66 0.13 70));
+  --gradient-hero: radial-gradient(60% 60% at 50% 0%, color-mix(in oklab, var(--primary) 14%, transparent), transparent 70%);
+  --shadow-soft: 0 1px 1px oklch(0 0 0 / 20%), 0 10px 30px -18px oklch(0 0 0 / 45%);
+  --shadow-elevated: inset 0 1px 0 oklch(1 0 0 / 5%), 0 24px 60px -30px oklch(0 0 0 / 55%);
+  --shadow-button: inset 0 1px 0 oklch(1 0 0 / 35%), 0 8px 24px -8px color-mix(in oklab, var(--primary) 55%, transparent);
+}
+
+.light {
+  color-scheme: light;
+  --background: oklch(0.985 0.004 85);
+  --foreground: oklch(0.2 0.01 80);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.2 0.01 80);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.2 0.01 80);
+  --primary: oklch(0.74 0.14 80);
+  --primary-foreground: oklch(0.18 0.02 80);
+  --primary-soft: oklch(0.74 0.14 80 / 14%);
+  --primary-glow: oklch(0.86 0.12 92);
+  --secondary: oklch(0.955 0.006 85);
+  --secondary-foreground: oklch(0.25 0.01 80);
+  --muted: oklch(0.955 0.006 85);
+  --muted-foreground: oklch(0.5 0.015 80);
+  --accent: oklch(0.94 0.012 85);
+  --accent-foreground: oklch(0.2 0.01 80);
+  --success: oklch(0.58 0.14 155);
+  --success-soft: oklch(0.58 0.14 155 / 12%);
+  --warning: oklch(0.66 0.15 65);
+  --warning-soft: oklch(0.66 0.15 65 / 12%);
+  --border: oklch(0.2 0.01 80 / 8%);
+  --input: oklch(0.2 0.01 80 / 12%);
+  --ring: oklch(0.7 0.14 80);
+  --chart-2: oklch(0.55 0.01 85);
+  --chart-3: oklch(0.7 0.008 85);
+  --chart-4: oklch(0.45 0.012 85);
+  --chart-5: oklch(0.82 0.006 85);
+  --sidebar: oklch(0.975 0.005 85);
+  --sidebar-foreground: oklch(0.3 0.012 80);
+  --sidebar-primary: oklch(0.74 0.14 80);
+  --sidebar-primary-foreground: oklch(0.18 0.02 80);
+  --sidebar-accent: oklch(0.74 0.14 80 / 14%);
+  --sidebar-accent-foreground: oklch(0.2 0.01 80);
+  --sidebar-border: oklch(0.2 0.01 80 / 6%);
+  --sidebar-ring: oklch(0.74 0.14 80);
+  --shadow-soft: 0 1px 2px oklch(0.2 0.01 80 / 6%), 0 10px 30px -18px oklch(0.2 0.01 80 / 18%);
+  --shadow-elevated: inset 0 1px 0 oklch(1 0 0 / 80%), 0 24px 60px -30px oklch(0.2 0.01 80 / 22%);
+}
+
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
+
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
   }
 }
 
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    font-feature-settings: "ss01", "cv11";
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    letter-spacing: -0.02em;
+  }
+}
+
+@utility bg-gradient-primary {
+  background-image: var(--gradient-primary);
+}
+@utility bg-hero-glow {
+  background-image: var(--gradient-hero);
+}
+@utility bg-grid {
+  background-image: linear-gradient(var(--border) 1px, transparent 1px),
+    linear-gradient(90deg, var(--border) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@utility animate-fade-up {
+  animation: fade-up 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@keyframes blink {
+  0%,
+  80%,
+  100% {
+    opacity: 0.25;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+@utility animate-blink {
+  animation: blink 1.2s infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@utility bg-dots {
+  background-image: radial-gradient(
+    color-mix(in oklab, var(--foreground) 14%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 20px 20px;
+}
+@utility eyebrow {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--muted-foreground);
+}
+@keyframes marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+@utility animate-marquee {
+  animation: marquee 40s linear infinite;
+}
+@keyframes caret {
+  50% {
+    opacity: 0;
+  }
+}
+@utility animate-caret {
+  animation: caret 1s steps(1) infinite;
+}
+
+@utility glass {
+  background-color: color-mix(in oklab, var(--card) 85%, transparent);
+  border-color: color-mix(in oklab, var(--foreground) 5%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in oklab, var(--foreground) 5%, transparent),
+    0 12px 32px -24px oklch(0 0 0 / 50%);
+  @media (min-width: 768px) {
+    background-color: color-mix(in oklab, var(--card) 55%, transparent);
+    background-image: linear-gradient(
+      170deg,
+      color-mix(in oklab, var(--foreground) 4%, transparent),
+      transparent 45%
+    );
+    backdrop-filter: blur(24px) saturate(1.2);
+  }
+}
+@utility bg-aura {
+  background-image: radial-gradient(
+      40% 35% at 15% 10%,
+      color-mix(in oklab, var(--primary) 7%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      35% 30% at 90% 5%,
+      color-mix(in oklab, var(--foreground) 4%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      45% 40% at 60% 100%,
+      color-mix(in oklab, var(--primary) 4%, transparent),
+      transparent 70%
+    );
+  background-attachment: fixed;
+}
+.font-display {
+  font-weight: 500;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+  font-feature-settings: "ss01", "cv11";
+}
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  text-rendering: optimizeLegibility;
+}
+.font-display em {
+  font-style: normal;
+  background-image: var(--gradient-primary);
+  background-clip: text;
+  color: transparent;
+}
+@keyframes pop {
+  0% {
+    transform: scale(0.3);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.2);
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+@utility animate-pop {
+  animation: pop 0.4s cubic-bezier(0.2, 0.8, 0.3, 1.4) both;
+}
+
+/*
+ * RainbowKit sits inside our dark/gold shell. Keep connect buttons compact
+ * in the workspace topbar without fighting RainbowKit's own modal theme
+ * (configured in components/providers.tsx via darkTheme accentColor).
+ */
+[data-rk] button {
+  font-family: var(--font-sans);
 }

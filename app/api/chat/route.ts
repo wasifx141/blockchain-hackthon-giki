@@ -2,62 +2,15 @@
  * POST /api/chat
  *
  * AI contract-generation endpoint (OpenAI-compatible provider via AI_* env).
- * Orchestrates clarify → generate → validateSource + compile gates before
- * readyToCompile. Frontend still calls POST /api/compile for deploy prep.
+ * When walletAddress is provided, hydrates history from Neon and persists the turn.
  *
  * Body:
  *   {
- *     "sessionId": string,   // client-generated UUID
+ *     "sessionId": string,
  *     "message": string,
+ *     "walletAddress"?: string,
  *     "compileError"?: { "code": string, "message": string, "details"?: string[] }
  *   }
- *
- * Success (200): ChatResponse
- *   {
- *     "message": string,
- *     "readyToCompile": boolean,
- *     "sessionId": string,
- *     "contractSource"?: string,
- *     "contractName"?: string,
- *     "chainId"?: number,
- *     "summary"?: string
- *   }
- *
- * Failure (400/502/500): { error: string }
- *
- * --- Example conversation (dev server: npm run dev; Ollama running) ---
- *
- * 1) Clarify / generate tip jar on Fuji:
- *
- *   curl -s -X POST http://localhost:3000/api/chat \
- *     -H 'content-type: application/json' \
- *     -d '{"sessionId":"demo-1","message":"Fuji tip jar: public tip, owner withdraw, pause blocks deposits only"}' \
- *     | jq '{message, readyToCompile, contractName, chainId, summary}'
- *
- * 2) When readyToCompile is true, compile for deploy:
- *
- *   # assume previous response saved as chat.json
- *   jq '{source:.contractSource, contractName, chainId}' chat.json \
- *     | curl -s -X POST http://localhost:3000/api/compile \
- *         -H 'content-type: application/json' -d @- \
- *     | jq '{success, contractName, bytecode:(.bytecode|length)}'
- *
- * 3) Feed a compile failure back for revision:
- *
- *   curl -s -X POST http://localhost:3000/api/chat \
- *     -H 'content-type: application/json' \
- *     -d '{
- *       "sessionId":"demo-1",
- *       "message":"Please fix the contract",
- *       "compileError":{"code":"COMPILE_ERROR","message":"ParserError: Expected ;","details":["line 42"]}
- *     }' | jq '{message, readyToCompile, contractName}'
- *
- * 4) Unsupported chain (model/user asks for Ethereum mainnet) — refuse:
- *
- *   curl -s -X POST http://localhost:3000/api/chat \
- *     -H 'content-type: application/json' \
- *     -d '{"sessionId":"demo-2","message":"Deploy a vault on Ethereum mainnet chainId 1"}' \
- *     | jq '{message, readyToCompile}'
  */
 
 import { NextResponse } from "next/server";
@@ -68,10 +21,19 @@ import {
   type ChatCompileError,
   type ChatRequest,
 } from "@/lib/ai";
+import {
+  hydrateMemoryStoreFromDb,
+  persistChatTurn,
+} from "@/lib/db/chat";
+import {
+  DeploymentsApiError,
+  toDeploymentsErrorResponse,
+} from "@/lib/db/errors";
 
 type ChatBody = {
   sessionId?: unknown;
   message?: unknown;
+  walletAddress?: unknown;
   compileError?: unknown;
 };
 
@@ -121,7 +83,7 @@ export async function POST(request: Request) {
     body = (await request.json()) as ChatBody;
   } catch {
     return errorResponse(
-      'Invalid JSON body. Expected { sessionId: string, message: string, compileError?: object }.',
+      'Invalid JSON body. Expected { sessionId: string, message: string, walletAddress?: string, compileError?: object }.',
       400,
     );
   }
@@ -143,6 +105,11 @@ export async function POST(request: Request) {
     return errorResponse('Field "message" must be a string.', 400);
   }
 
+  const walletAddress =
+    typeof body.walletAddress === "string" && body.walletAddress.trim()
+      ? body.walletAddress.trim()
+      : undefined;
+
   const input: ChatRequest = {
     sessionId: body.sessionId,
     message: body.message,
@@ -150,11 +117,59 @@ export async function POST(request: Request) {
   if (compileError) {
     input.compileError = compileError;
   }
+  if (walletAddress) {
+    input.walletAddress = walletAddress;
+  }
 
   try {
+    if (walletAddress) {
+      await hydrateMemoryStoreFromDb({
+        sessionId: body.sessionId.trim(),
+        walletAddress,
+      });
+    }
+
     const result = await runChat(input);
+
+    if (walletAddress) {
+      try {
+        await persistChatTurn({
+          sessionId: result.sessionId,
+          walletAddress,
+          userMessage: body.message.trim(),
+          assistantMessage: result.message,
+          lastContract:
+            result.readyToCompile &&
+            result.contractSource &&
+            result.contractName &&
+            result.chainId !== undefined
+              ? {
+                  contractSource: result.contractSource,
+                  contractName: result.contractName,
+                  chainId: result.chainId,
+                  ...(result.summary ? { summary: result.summary } : {}),
+                }
+              : null,
+        });
+      } catch (persistError) {
+        // Chat answer already succeeded — log persistence failures, don't fail the turn.
+        if (persistError instanceof DeploymentsApiError) {
+          console.error(
+            "[POST /api/chat] persist failed:",
+            persistError.code,
+            persistError.message,
+          );
+        } else {
+          console.error("[POST /api/chat] persist unexpected error:", persistError);
+        }
+      }
+    }
+
     return NextResponse.json(result, { status: 200 });
   } catch (error) {
+    if (error instanceof DeploymentsApiError) {
+      return toDeploymentsErrorResponse(error);
+    }
     if (error instanceof ChatOrchestratorError) {
       if (error.httpStatus >= 500) {
         console.error("[POST /api/chat] orchestrator error:", error.message);

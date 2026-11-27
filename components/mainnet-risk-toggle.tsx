@@ -26,7 +26,7 @@ export function MainnetRiskToggle({
   }
 
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-zinc-200 bg-white px-4 py-3 dark:border-zinc-800 dark:bg-zinc-900">
+    <div className="flex flex-col gap-2 rounded-lg border border-border bg-card px-4 py-3 border-border bg-card">
       <label className="flex cursor-pointer items-start gap-3 text-sm">
         <input
           type="checkbox"
@@ -35,7 +35,7 @@ export function MainnetRiskToggle({
           disabled={!hydrated}
           onChange={(event) => onAcknowledgedChange(event.target.checked)}
         />
-        <span className="leading-6 text-zinc-800 dark:text-zinc-200">
+        <span className="leading-6 text-foreground">
           I understand the risks of{" "}
           <span className="font-medium">{mainnet.name}</span> (real{" "}
           {mainnet.nativeCurrency.symbol}).
