@@ -2,12 +2,12 @@
 
 import { ConnectButton } from "@rainbow-me/rainbowkit";
 
+import { OwnerChecker } from "@/components/owner-checker";
 import { SwitchToFuji } from "@/components/switch-to-fuji";
 import { WalletStatus } from "@/components/wallet-status";
 
 /**
- * Phase 1 home: connect wallet, switch to Fuji, inspect address/chain.
- * Owner() checker lands in a later todo.
+ * Phase 1 home: connect wallet, switch to Fuji, confirm deployed owner().
  */
 export default function Home() {
   return (
@@ -27,11 +27,15 @@ export default function Home() {
       <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-8 px-6 py-10">
         <section className="flex flex-col gap-2">
           <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
-            Connect and switch to Fuji
+            Connect, switch to Fuji, verify owner
           </h1>
           <p className="text-sm leading-6 text-zinc-600 dark:text-zinc-400">
             Use your own wallet. ChainPilot never holds a custodial deploy key.
-            Phase 1 proves wallet connection on Avalanche Fuji (chain ID 43113).
+            Deploy SimpleVault with Foundry, then confirm{" "}
+            <code className="rounded bg-zinc-200/70 px-1 font-mono text-xs dark:bg-zinc-800">
+              owner()
+            </code>{" "}
+            matches your address.
           </p>
         </section>
 
@@ -47,6 +51,13 @@ export default function Home() {
             Wallet
           </h2>
           <WalletStatus />
+        </section>
+
+        <section className="flex flex-col gap-3">
+          <h2 className="text-sm font-medium uppercase tracking-wide text-zinc-500">
+            Verify deployment
+          </h2>
+          <OwnerChecker />
         </section>
       </main>
     </div>
