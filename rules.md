@@ -28,16 +28,19 @@ Quality is the requirement. Speed is not an excuse for broken or shallow work.
 - Phase 1 proved the stack with hand-written `SimpleVault` deployed via Foundry to Avalanche Fuji.
 - Phase 2 adds a supported-chain registry (Fuji + Avalanche mainnet with UI risk gating) and AI-ready prompt rules.
 - Phase 3 adds `POST /api/compile` (validate → solc-js → ABI/bytecode) as the deployment-prep gate before any wallet deploy UI.
-- Later phases may use an AI agent (API key) to generate Solidity from user requirements.
+- Phase 4 adds `POST /api/chat` (OpenAI-compatible) with a short runtime prompt and server-side validate+compile gates before `readyToCompile`.
+- Phase 5 adds the `/chat` UI wired to `/api/chat` (session handoff to deploy via sessionStorage).
+- Phase 6 adds the `/deploy` UI: frontend recompile via `/api/compile`, then `useDeployContract` from the user’s wallet (no custodial key).
 - We are **not** locking the product into a handful of fixed contract templates. Quality and deployability are enforced by a strong system prompt and a compile/deploy pipeline, not by forcing every contract into hard-coded molds.
 
 ---
 
 ## AI-generated Solidity constraints
 
-**Canonical prompt text:** [`prompts/system-contract-rules.md`](prompts/system-contract-rules.md)
+**Long-form rules:** [`prompts/system-contract-rules.md`](prompts/system-contract-rules.md)  
+**Runtime chat prompt:** [`prompts/contract-generator.md`](prompts/contract-generator.md) (built by `lib/ai/build-system-prompt.ts`)
 
-That file is authoritative for the future AI system prompt, including the **Deployable output contract** section (`source` + `contractName` + `chainId` for `POST /api/compile`). Summary (must stay in sync):
+Chat marks `readyToCompile` only after local `validateSource` + `runCompilePipeline` succeed; the frontend still calls `POST /api/compile` for deploy prep. Summary (must stay in sync):
 
 1. Inherit OpenZeppelin `Ownable`, `Pausable`, and `ReentrancyGuard`.
 2. `pause()` only blocks new deposits / contributions; withdraw / refund / claim stay available.

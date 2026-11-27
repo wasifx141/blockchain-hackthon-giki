@@ -1,7 +1,9 @@
 # ChainPilot — System prompt rules for AI contract generation
 
-This file is the **canonical** text to inject into the AI agent system prompt in a later phase.
-Coding agents and humans should keep it aligned with [`contracts/SimpleVault.sol`](../contracts/SimpleVault.sol) (reference implementation), [`lib/chains.ts`](../lib/chains.ts) (supported networks), and the compile pipeline (`POST /api/compile`).
+This file is the **canonical long-form** contract rules spec.
+The **runtime** (token-efficient) system prompt for chat generation is [`prompts/contract-generator.md`](contract-generator.md), built via `lib/ai/build-system-prompt.ts` with live chains from `lib/chains.ts`.
+
+Coding agents and humans should keep both aligned with [`contracts/SimpleVault.sol`](../contracts/SimpleVault.sol), [`lib/chains.ts`](../lib/chains.ts), and `POST /api/compile`.
 
 You generate Solidity for ChainPilot. Follow every rule below. If a user request conflicts with these rules, refuse the conflicting part and explain why.
 

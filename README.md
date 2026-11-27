@@ -5,11 +5,16 @@ Deploy real, pre-tested smart contracts on Avalanche with **your own wallet**.
 - **Phase 1:** Next.js + RainbowKit/wagmi + Foundry `SimpleVault` on Fuji
 - **Phase 2:** Supported-chain registry (Fuji + Avalanche mainnet with risk gating), AI-ready contract rules, `POST /api/check-chain`
 - **Phase 3:** Production compile pipeline — `POST /api/compile` returns ABI + bytecode for wallet deploy
+- **Phase 4:** AI chat generation — `POST /api/chat` (OpenAI-compatible) with validate+compile gates before `readyToCompile`
+- **Phase 5:** `/chat` UI — generate contracts via the chat API
+- **Phase 6:** `/deploy` UI — recompile + wallet `deployContract` (no custodial key)
 
 Quality agreement: [`rules.md`](rules.md)  
-AI Solidity system-prompt rules (incl. deployable output format): [`prompts/system-contract-rules.md`](prompts/system-contract-rules.md)  
+AI runtime prompt: [`prompts/contract-generator.md`](prompts/contract-generator.md)  
+AI long-form rules: [`prompts/system-contract-rules.md`](prompts/system-contract-rules.md)  
 Chain registry: [`lib/chains.ts`](lib/chains.ts)  
-Compile pipeline: [`lib/pipeline/`](lib/pipeline/)
+Compile pipeline: [`lib/pipeline/`](lib/pipeline/)  
+AI layer: [`lib/ai/`](lib/ai/)
 
 ---
 
@@ -155,6 +160,54 @@ AI generators must emit raw Solidity in the format described in [`prompts/system
 
 ---
 
+## AI chat (Phase 4)
+
+OpenAI-compatible provider via env (`AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL`). Defaults target **Ollama**.
+
+### Point at Ollama vs OpenAI
+
+```bash
+# Ollama (local)
+ollama pull llama3.2
+# .env / .env.local:
+AI_BASE_URL=http://127.0.0.1:11434/v1
+AI_API_KEY=ollama
+AI_MODEL=llama3.2
+
+# OpenAI
+# AI_BASE_URL=https://api.openai.com/v1
+# AI_API_KEY=sk-...
+# AI_MODEL=gpt-4o-mini
+```
+
+### `POST /api/chat`
+
+```bash
+curl -s -X POST http://localhost:3000/api/chat \
+  -H 'content-type: application/json' \
+  -d '{"sessionId":"demo-1","message":"Fuji tip jar: public tip, owner withdraw, pause blocks deposits only"}' \
+  | jq '{message, readyToCompile, contractName, chainId, summary}'
+```
+
+When `readyToCompile` is true, send `contractSource` + `contractName` + `chainId` to `POST /api/compile`.  
+If compile fails, call chat again with `compileError: { code, message, details }` so the model can fix the contract.
+
+Flow: clarify → generate → server validateSource + compile gate → `readyToCompile` → UI `/deploy` → `/api/compile` → wallet deploy.
+
+---
+
+## UI routes (Phases 5–6)
+
+| Route | Purpose |
+| --- | --- |
+| [`/`](http://localhost:3000/) | Connect, network switcher, `owner()` verify |
+| [`/chat`](http://localhost:3000/chat) | AI generation (session stored in `sessionStorage`) |
+| [`/deploy`](http://localhost:3000/deploy) | Compile draft + deploy with connected wallet |
+
+Handoff: when chat marks a draft ready, it saves to `sessionStorage` and links to `/deploy`. Compile failures can “Fix in chat” (pending error consumed on `/chat`).
+
+---
+
 ## Deploy SimpleVault to Fuji
 
 Full notes: [`docs/fuji-deploy.md`](docs/fuji-deploy.md). Mainnet deploy is intentionally not the default documented path.
@@ -197,10 +250,10 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000):
 
-1. Connect your wallet (same account as `PRIVATE_KEY` for deploy proof)
-2. Stay on Fuji by default; enable the mainnet risk checkbox only if you need C-Chain
-3. Paste the deployed contract address
-4. Confirm `owner()` matches your connected address
+1. Connect your wallet on Fuji (mainnet stays locked until risk ack)
+2. `/chat` — describe a contract; when ready, open Deploy
+3. `/deploy` — Compile, confirm in wallet, copy the address
+4. `/` — paste address and confirm `owner()` matches
 
 ---
 
@@ -224,17 +277,23 @@ curl -s -X POST http://localhost:3000/api/check-chain \
 
 ```text
 app/                        Next.js App Router UI + API routes
+app/chat/                   Phase 5 AI chat UI
+app/deploy/                 Phase 6 compile + wallet deploy UI
 app/api/check-chain/        Supported-chain check for the AI layer
 app/api/compile/            Validate + solc-js → ABI/bytecode
-components/                 Providers, NetworkSwitcher, OwnerChecker
+app/api/chat/               AI contract generation (OpenAI-compatible)
+components/                 AppShell, ChatPanel, DeployPanel, wallet UI
 lib/chains.ts               Supported-chain registry (source of truth)
 lib/pipeline/               Compile pipeline (validate, solc, post-checks)
+lib/ai/                     Chat session, prompts, OpenAI client, orchestrator
+lib/client/                 Browser helpers (chat/compile/deploy draft)
 lib/wagmi.ts                RainbowKit/wagmi config from registry
 fixtures/compile/           Compile smoke-test Solidity fixtures
 scripts/test-compile.mjs    npm run test:compile
 contracts/SimpleVault.sol   Reference vault (EVM-portable)
 test/SimpleVault.t.sol
 script/DeploySimpleVault.s.sol
+prompts/contract-generator.md
 prompts/system-contract-rules.md
 docs/fuji-deploy.md
 rules.md
@@ -254,3 +313,6 @@ rules.md
 - [ ] Mainnet switcher hidden until risk acknowledgment
 - [ ] `POST /api/check-chain` refuses unsupported IDs
 - [ ] `POST /api/compile` succeeds for SimpleVault and refuses bad chain / dangerous source
+- [ ] AI env configured (Ollama or OpenAI); `POST /api/chat` returns structured JSON
+- [ ] `/chat` produces a ready draft and hands off to `/deploy`
+- [ ] `/deploy` compiles, deploys via wallet, shows explorer link
