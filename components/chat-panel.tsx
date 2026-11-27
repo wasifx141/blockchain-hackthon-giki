@@ -25,6 +25,7 @@ import {
   resetChatSessionId,
   saveDeployDraft,
 } from "@/lib/client/deploy-draft";
+import { getSupportedChain } from "@/lib/chains";
 
 type UiMessage = {
   id: string;
@@ -34,6 +35,52 @@ type UiMessage = {
 
 function newId(): string {
   return crypto.randomUUID();
+}
+
+function ReadyToCompileCard({ response }: { response: ChatResponse }) {
+  const chain = getSupportedChain(response.chainId ?? -1);
+  const chainLabel = chain
+    ? `${chain.name} (chain ID ${chain.id})`
+    : `chain ID ${response.chainId}`;
+
+  return (
+    <div className="flex flex-col gap-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-900 dark:text-emerald-100">
+      <div className="flex flex-col gap-1">
+        <p className="font-medium">Ready to compile</p>
+        <p>
+          <span className="font-mono">{response.contractName}</span>
+          {" · "}
+          {chainLabel}
+        </p>
+        {response.summary ? (
+          <p className="leading-6 text-emerald-900/90 dark:text-emerald-100/90">
+            {response.summary}
+          </p>
+        ) : null}
+        {chain?.warning ? (
+          <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-amber-950 dark:text-amber-100">
+            {chain.warning}
+          </p>
+        ) : null}
+      </div>
+      <Link
+        href="/deploy"
+        className="inline-flex h-10 w-fit items-center justify-center rounded-md bg-zinc-900 px-4 text-sm font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
+      >
+        Compile & Prepare Deployment
+      </Link>
+      {response.contractSource ? (
+        <details className="mt-1">
+          <summary className="cursor-pointer text-xs font-medium">
+            Preview source
+          </summary>
+          <pre className="mt-2 max-h-48 overflow-auto rounded-md bg-zinc-950/90 p-3 font-mono text-[11px] leading-5 text-zinc-100">
+            {response.contractSource}
+          </pre>
+        </details>
+      ) : null}
+    </div>
+  );
 }
 
 export function ChatPanel() {
@@ -201,34 +248,11 @@ export function ChatPanel() {
         <div ref={bottomRef} />
       </div>
 
-      {latestReady?.readyToCompile && (
-        <div className="flex flex-col gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-900 dark:text-emerald-100">
-          <p>
-            Ready to compile:{" "}
-            <span className="font-mono font-medium">
-              {latestReady.contractName}
-            </span>{" "}
-            on chain {latestReady.chainId}
-            {latestReady.summary ? ` — ${latestReady.summary}` : null}
-          </p>
-          <Link
-            href="/deploy"
-            className="inline-flex h-10 w-fit items-center justify-center rounded-md bg-zinc-900 px-4 text-sm font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
-          >
-            Open Deploy
-          </Link>
-          {latestReady.contractSource && (
-            <details className="mt-1">
-              <summary className="cursor-pointer text-xs font-medium">
-                Preview source
-              </summary>
-              <pre className="mt-2 max-h-48 overflow-auto rounded-md bg-zinc-950/90 p-3 font-mono text-[11px] leading-5 text-zinc-100">
-                {latestReady.contractSource}
-              </pre>
-            </details>
-          )}
-        </div>
-      )}
+      {latestReady?.readyToCompile &&
+        latestReady.contractName &&
+        latestReady.chainId !== undefined && (
+          <ReadyToCompileCard response={latestReady} />
+        )}
 
       {error && (
         <p className="text-sm text-red-600 dark:text-red-400" role="alert">

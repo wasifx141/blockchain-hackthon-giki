@@ -29,8 +29,8 @@ Quality is the requirement. Speed is not an excuse for broken or shallow work.
 - Phase 2 adds a supported-chain registry (Fuji + Avalanche mainnet with UI risk gating) and AI-ready prompt rules.
 - Phase 3 adds `POST /api/compile` (validate → solc-js → ABI/bytecode) as the deployment-prep gate before any wallet deploy UI.
 - Phase 4 adds `POST /api/chat` (OpenAI-compatible) with a short runtime prompt and server-side validate+compile gates before `readyToCompile`.
-- Phase 5 adds the `/chat` UI wired to `/api/chat` (session handoff to deploy via sessionStorage).
-- Phase 6 adds the `/deploy` UI: frontend recompile via `/api/compile`, then `useDeployContract` from the user’s wallet (no custodial key).
+- Phase 5 is the gated end-to-end UI: `/chat` → `/deploy` compile → preflight gates (wallet, chain, simulation, balance, immutable ack) → wallet `deployContract` → post-deploy `getCode` + `owner()` → localStorage history. Never show “Deployed” unless verification passes. No custodial keys.
+- Phase 6 is the post-deploy experience: integration pack (`deployment.json`, viem helpers, `.env.public`, wire-it prompt, zip) on success + `/dashboard` to list owner deployments, pause/unpause, and soft-archive. **Archive ≠ delete** — it only hides locally; the contract stays on-chain forever.
 - We are **not** locking the product into a handful of fixed contract templates. Quality and deployability are enforced by a strong system prompt and a compile/deploy pipeline, not by forcing every contract into hard-coded molds.
 
 ---

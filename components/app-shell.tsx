@@ -12,6 +12,7 @@ const NAV = [
   { href: "/", label: "Verify" },
   { href: "/chat", label: "Generate" },
   { href: "/deploy", label: "Deploy" },
+  { href: "/dashboard", label: "Dashboard" },
 ] as const;
 
 type AppShellProps = {

@@ -2,7 +2,7 @@ import { AppShell } from "@/components/app-shell";
 import { DeployPanel } from "@/components/deploy-panel";
 
 /**
- * Phase 6 — Compile artifacts + wallet deploy.
+ * Phase 5 — Gated compile, preflight, wallet deploy, and post-deploy verify.
  */
 export default function DeployPage() {
   return (
@@ -17,8 +17,9 @@ export default function DeployPage() {
             <code className="rounded bg-zinc-200/70 px-1 font-mono text-xs dark:bg-zinc-800">
               POST /api/compile
             </code>
-            , then send the creation transaction from your connected wallet.
-            Prefer Fuji. Mainnet stays locked until you acknowledge the risks.
+            , pass every safety gate, then deploy from your wallet. Success only
+            after receipt, getCode, and owner() checks. Prefer Fuji; mainnet stays
+            locked until you acknowledge the risks.
           </p>
         </section>
 

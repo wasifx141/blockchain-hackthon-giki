@@ -6,15 +6,16 @@ Deploy real, pre-tested smart contracts on Avalanche with **your own wallet**.
 - **Phase 2:** Supported-chain registry (Fuji + Avalanche mainnet with risk gating), AI-ready contract rules, `POST /api/check-chain`
 - **Phase 3:** Production compile pipeline — `POST /api/compile` returns ABI + bytecode for wallet deploy
 - **Phase 4:** AI chat generation — `POST /api/chat` (OpenAI-compatible) with validate+compile gates before `readyToCompile`
-- **Phase 5:** `/chat` UI — generate contracts via the chat API
-- **Phase 6:** `/deploy` UI — recompile + wallet `deployContract` (no custodial key)
+- **Phase 5:** Gated deploy UI — `/chat` → `/deploy` compile → safety gates → wallet deploy → verified success
+- **Phase 6:** Integration pack + `/dashboard` (pause/unpause, archive locally, re-download pack)
 
 Quality agreement: [`rules.md`](rules.md)  
 AI runtime prompt: [`prompts/contract-generator.md`](prompts/contract-generator.md)  
 AI long-form rules: [`prompts/system-contract-rules.md`](prompts/system-contract-rules.md)  
 Chain registry: [`lib/chains.ts`](lib/chains.ts)  
 Compile pipeline: [`lib/pipeline/`](lib/pipeline/)  
-AI layer: [`lib/ai/`](lib/ai/)
+AI layer: [`lib/ai/`](lib/ai/)  
+Integration packs: [`lib/integration/`](lib/integration/)
 
 ---
 
@@ -192,7 +193,7 @@ curl -s -X POST http://localhost:3000/api/chat \
 When `readyToCompile` is true, send `contractSource` + `contractName` + `chainId` to `POST /api/compile`.  
 If compile fails, call chat again with `compileError: { code, message, details }` so the model can fix the contract.
 
-Flow: clarify → generate → server validateSource + compile gate → `readyToCompile` → UI `/deploy` → `/api/compile` → wallet deploy.
+Flow: clarify → generate → server validateSource + compile gate → `readyToCompile` → `/deploy` → `/api/compile` → preflight gates → wallet deploy → verified success.
 
 ---
 
@@ -202,9 +203,52 @@ Flow: clarify → generate → server validateSource + compile gate → `readyTo
 | --- | --- |
 | [`/`](http://localhost:3000/) | Connect, network switcher, `owner()` verify |
 | [`/chat`](http://localhost:3000/chat) | AI generation (session stored in `sessionStorage`) |
-| [`/deploy`](http://localhost:3000/deploy) | Compile draft + deploy with connected wallet |
+| [`/deploy`](http://localhost:3000/deploy) | Compile → gates → wallet deploy → verify |
+| [`/dashboard`](http://localhost:3000/dashboard) | Manage deployments + integration packs |
 
-Handoff: when chat marks a draft ready, it saves to `sessionStorage` and links to `/deploy`. Compile failures can “Fix in chat” (pending error consumed on `/chat`).
+Handoff: chat saves a draft to `sessionStorage` and links with **Compile & Prepare Deployment**.
+
+### `/deploy` safety gates (all required)
+
+1. Wallet connected  
+2. Wallet on the exact `chainId` used at compile (Switch network otherwise)  
+3. Mainnet risk ack when targeting Avalanche C-Chain  
+4. Deployment simulation (`estimateGas` on creation bytecode) — revert blocks deploy  
+5. Native balance covers estimated gas (Fuji faucet links if low)  
+6. Review screen + “contract will be immutable” checkbox  
+
+**Deploy Contract** is hidden until every gate passes. After the wallet tx:
+
+- Require `receipt.status === "success"`
+- `getCode(address)` must be non-empty
+- `owner()` must equal the connected wallet
+- Only then save a `localStorage` record and show the verified success screen
+
+Compile failures can **Fix in chat** (pending error consumed on `/chat`).
+
+### Integration pack (Phase 6)
+
+After verified success (and again from `/dashboard`), ChainPilot offers:
+
+| Artifact | Contents |
+| --- | --- |
+| `deployment.json` | address, abi, chainId, txHash, contractName, deployedAt, explorerUrl |
+| `*Helpers.ts` | Curated viem read/write helpers (publicClient + walletClient) |
+| `.env.public` | `NEXT_PUBLIC_CONTRACT_ADDRESS`, `NEXT_PUBLIC_CHAIN_ID`, … |
+| `WIRE_IT_PROMPT.md` | Paste into Cursor / Lovable / v0 to wire the contract into an app |
+
+Copy each file individually or **Download integration pack** (zip).
+
+### `/dashboard`
+
+- Lists deployments whose saved `ownerAddress` matches the connected wallet
+- Status: **Active** / **Paused** (live `paused()`) / **Archived** (local only)
+- Actions: Pause / Unpause (owner + correct chain), View integration pack, Archive
+- **Archive ≠ delete** — hides in the UI; on-chain contract is unchanged
+- Archive confirm warns if the contract holds native AVAX (“Withdraw funds first”)
+- Toggle **Show archived** to reveal soft-hidden rows
+
+Deployments persist in `localStorage` (`chainpilot.deployments.v2`, migrates from v1).
 
 ---
 
@@ -251,9 +295,11 @@ npm run dev
 Open [http://localhost:3000](http://localhost:3000):
 
 1. Connect your wallet on Fuji (mainnet stays locked until risk ack)
-2. `/chat` — describe a contract; when ready, open Deploy
-3. `/deploy` — Compile, confirm in wallet, copy the address
-4. `/` — paste address and confirm `owner()` matches
+2. `/chat` — describe a contract; when ready, **Compile & Prepare Deployment**
+3. `/deploy` — compile, pass every safety gate, confirm in wallet
+4. Wait for verified success — copy the integration pack or download the zip
+5. `/dashboard` — pause/unpause, archive, or re-open the pack
+6. `/` — optional re-check `owner()` matches
 
 ---
 
@@ -277,16 +323,19 @@ curl -s -X POST http://localhost:3000/api/check-chain \
 
 ```text
 app/                        Next.js App Router UI + API routes
-app/chat/                   Phase 5 AI chat UI
-app/deploy/                 Phase 6 compile + wallet deploy UI
+app/chat/                   AI chat UI
+app/deploy/                 Gated compile + wallet deploy + verify UI
+app/dashboard/              Owner deployments + pause/archive/packs
 app/api/check-chain/        Supported-chain check for the AI layer
 app/api/compile/            Validate + solc-js → ABI/bytecode
 app/api/chat/               AI contract generation (OpenAI-compatible)
-components/                 AppShell, ChatPanel, DeployPanel, wallet UI
+components/                 AppShell, chat/deploy/dashboard UI
 lib/chains.ts               Supported-chain registry (source of truth)
 lib/pipeline/               Compile pipeline (validate, solc, post-checks)
 lib/ai/                     Chat session, prompts, OpenAI client, orchestrator
-lib/client/                 Browser helpers (chat/compile/deploy draft)
+lib/deploy/                 Deploy wizard types, preflight, verify, error copy
+lib/integration/            Integration pack builders + zip
+lib/client/                 Browser helpers (chat/compile/draft/history/copy)
 lib/wagmi.ts                RainbowKit/wagmi config from registry
 fixtures/compile/           Compile smoke-test Solidity fixtures
 scripts/test-compile.mjs    npm run test:compile
@@ -315,4 +364,10 @@ rules.md
 - [ ] `POST /api/compile` succeeds for SimpleVault and refuses bad chain / dangerous source
 - [ ] AI env configured (Ollama or OpenAI); `POST /api/chat` returns structured JSON
 - [ ] `/chat` produces a ready draft and hands off to `/deploy`
-- [ ] `/deploy` compiles, deploys via wallet, shows explorer link
+- [ ] `/deploy` compiles; Deploy hidden until all gates pass
+- [ ] Simulation revert / low balance / missing immutable ack block deploy
+- [ ] After wallet tx: getCode + owner() pass before “Verified deployment”
+- [ ] Verified deploy saved in localStorage; explorer link works
+- [ ] Integration pack copy + zip works from success screen
+- [ ] `/dashboard` lists owner deploys; pause/unpause works as owner
+- [ ] Archive hides locally; Show archived reveals; on-chain contract unchanged

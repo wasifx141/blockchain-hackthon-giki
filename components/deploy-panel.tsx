@@ -1,46 +1,78 @@
 "use client";
 
 /**
- * Phase 6 — Compile via POST /api/compile, then deploy with the user's wallet
- * (wagmi useDeployContract). Never uses a server/custodial key.
+ * Phase 5 deploy wizard.
+ * Sub-phase C: preflight gates — wallet / chain / mainnet / simulate /
+ * balance / review+immutable ack. Deploy button only when every gate passes.
  */
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Abi, Address, Hex } from "viem";
 import {
   useAccount,
+  useBalance,
   useChainId,
   useDeployContract,
+  usePublicClient,
   useSwitchChain,
   useWaitForTransactionReceipt,
 } from "wagmi";
 
+import { DeployCompileStatus } from "@/components/deploy-compile-status";
+import { DeployFlowStepper } from "@/components/deploy-flow-stepper";
+import { DeployGateList } from "@/components/deploy-gate-list";
+import {
+  defaultBehaviorNotes,
+  DeployReviewCard,
+} from "@/components/deploy-review-card";
+import { DeploySuccessCard } from "@/components/deploy-success-card";
 import { NetworkSwitcher } from "@/components/network-switcher";
 import {
   isCompileError,
   isCompileSuccess,
   postCompile,
-  type CompileSuccessResponse,
 } from "@/lib/client/compile-api";
 import {
   loadDeployDraft,
+  saveDeployDraft,
   savePendingCompileError,
   type DeployDraft,
 } from "@/lib/client/deploy-draft";
+import {
+  saveDeployment,
+  type DeploymentRecord,
+} from "@/lib/client/deployment-history";
 import {
   formatSupportedChainsList,
   getSupportedChain,
   isSupportedChain,
 } from "@/lib/chains";
+import {
+  artifactsMatchInputs,
+  compileInputsFingerprint,
+  toDeployArtifacts,
+} from "@/lib/deploy/artifacts";
+import {
+  classifyWalletDeployError,
+  DEPLOY_STEP_LOADING_COPY,
+  messageForDeployError,
+} from "@/lib/deploy/error-copy";
+import {
+  allGatesPass,
+  evaluateDeployGates,
+  parseConstructorArgs,
+  simulateContractDeploy,
+  type SimulationOutcome,
+} from "@/lib/deploy/preflight";
+import type {
+  DeployArtifacts,
+  DeployFlowError,
+  DeployFlowStep,
+  DeployReviewSnapshot,
+} from "@/lib/deploy/types";
+import { hasCompileArtifacts, isDeployButtonStep } from "@/lib/deploy/types";
+import { verifyDeployedContract } from "@/lib/deploy/verify-deployment";
 import { useMainnetRiskAck } from "@/lib/use-mainnet-risk-ack";
-
-function explorerAddressUrl(chainId: number, address: string): string | null {
-  const chain = getSupportedChain(chainId);
-  if (!chain) {
-    return null;
-  }
-  return `${chain.explorer.url}/address/${address}`;
-}
 
 function explorerTxUrl(chainId: number, hash: string): string | null {
   const chain = getSupportedChain(chainId);
@@ -50,9 +82,17 @@ function explorerTxUrl(chainId: number, hash: string): string | null {
   return `${chain.explorer.url}/tx/${hash}`;
 }
 
+type SimulationState =
+  | { status: "idle" }
+  | { status: "running" }
+  | { status: "ok"; estimatedFeeWei: bigint; estimatedFeeLabel: string; gas: bigint }
+  | { status: "fail"; message: string }
+  | { status: "skipped"; message: string };
+
 export function DeployPanel() {
   const { address, isConnected } = useAccount();
   const walletChainId = useChainId();
+  const publicClient = usePublicClient({ chainId: walletChainId });
   const { switchChain, isPending: isSwitching } = useSwitchChain();
   const { mainnetRiskAcknowledged, hydrated } = useMainnetRiskAck();
   const {
@@ -63,22 +103,31 @@ export function DeployPanel() {
     reset: resetDeploy,
   } = useDeployContract();
 
+  const [step, setStep] = useState<DeployFlowStep>("draft");
+  const [flowError, setFlowError] = useState<DeployFlowError | null>(null);
+
   const [draft, setDraft] = useState<DeployDraft | null>(null);
   const [hydratedDraft, setHydratedDraft] = useState(false);
   const [source, setSource] = useState("");
   const [contractName, setContractName] = useState("");
   const [targetChainId, setTargetChainId] = useState<number>(43_113);
   const [constructorArgs, setConstructorArgs] = useState<string[]>([]);
+  const [immutableAck, setImmutableAck] = useState(false);
 
-  const [compileResult, setCompileResult] =
-    useState<CompileSuccessResponse | null>(null);
-  const [compileBusy, setCompileBusy] = useState(false);
-  const [compileErrorText, setCompileErrorText] = useState<string | null>(null);
-  const [compileErrorPayload, setCompileErrorPayload] = useState<{
-    code: string;
-    message: string;
-    details?: string[];
-  } | null>(null);
+  const [artifacts, setArtifacts] = useState<DeployArtifacts | null>(null);
+  const [artifactsFingerprint, setArtifactsFingerprint] = useState<
+    string | null
+  >(null);
+  const [simulation, setSimulation] = useState<SimulationState>({
+    status: "idle",
+  });
+  const [verifiedRecord, setVerifiedRecord] =
+    useState<DeploymentRecord | null>(null);
+  const [verifiedOwner, setVerifiedOwner] = useState<string | null>(null);
+
+  const compileAbortRef = useRef<AbortController | null>(null);
+  const simulateGenRef = useRef(0);
+  const verifyGenRef = useRef(0);
 
   const {
     data: receipt,
@@ -89,6 +138,17 @@ export function DeployPanel() {
     hash: deployTxHash,
   });
 
+  const {
+    data: balance,
+    isLoading: balanceLoading,
+  } = useBalance({
+    address,
+    chainId: targetChainId,
+    query: {
+      enabled: Boolean(address) && isSupportedChain(targetChainId),
+    },
+  });
+
   useEffect(() => {
     const loaded = loadDeployDraft();
     setDraft(loaded);
@@ -97,131 +157,522 @@ export function DeployPanel() {
       setContractName(loaded.contractName);
       setTargetChainId(loaded.chainId);
     }
+    setStep("draft");
     setHydratedDraft(true);
+
+    return () => {
+      compileAbortRef.current?.abort();
+    };
   }, []);
 
   const targetChain = getSupportedChain(targetChainId);
+  const inputSnapshot = useMemo(
+    () => ({
+      source,
+      contractName,
+      chainId: targetChainId,
+    }),
+    [source, contractName, targetChainId],
+  );
+
+  const artifactsCurrent = artifactsMatchInputs(
+    artifacts,
+    artifactsFingerprint,
+    inputSnapshot,
+  );
+
   const onCorrectChain =
-    isConnected && isSupportedChain(walletChainId) && walletChainId === targetChainId;
+    isConnected &&
+    isSupportedChain(walletChainId) &&
+    walletChainId === targetChainId;
 
-  const mainnetBlocked =
-    targetChain?.requiresRiskAcknowledgement &&
-    hydrated &&
-    !mainnetRiskAcknowledged;
-
-  const constructorInputs = compileResult?.deployHints.constructorInputs ?? [];
+  const constructorInputs = artifacts?.deployHints.constructorInputs ?? [];
   const needsConstructorArgs =
-    compileResult?.deployHints.requiresConstructorArgs ?? false;
+    artifacts?.deployHints.requiresConstructorArgs ?? false;
+
+  const constructorParsed = useMemo(
+    () => parseConstructorArgs(constructorInputs, constructorArgs),
+    [constructorInputs, constructorArgs],
+  );
 
   useEffect(() => {
-    if (!compileResult) {
+    if (!artifacts) {
       return;
     }
-    setConstructorArgs(
-      compileResult.deployHints.constructorInputs.map(() => ""),
-    );
-  }, [compileResult]);
+    setConstructorArgs(artifacts.deployHints.constructorInputs.map(() => ""));
+    setImmutableAck(false);
+    setSimulation({ status: "idle" });
+  }, [artifacts]);
 
-  const deployedAddress = useMemo(() => {
-    const addr = receipt?.contractAddress;
-    return addr ? (addr as Address) : null;
-  }, [receipt]);
+  const gates = useMemo(
+    () =>
+      evaluateDeployGates({
+        isConnected,
+        walletAddress: address,
+        walletChainId,
+        targetChainId,
+        mainnetRiskAcknowledged: hydrated ? mainnetRiskAcknowledged : false,
+        immutableAck,
+        constructorParsed,
+        simulation,
+        balanceWei: balance?.value,
+        balanceLoading,
+      }),
+    [
+      isConnected,
+      address,
+      walletChainId,
+      targetChainId,
+      hydrated,
+      mainnetRiskAcknowledged,
+      immutableAck,
+      constructorParsed,
+      simulation,
+      balance?.value,
+      balanceLoading,
+    ],
+  );
 
-  const handleCompile = useCallback(async () => {
-    setCompileBusy(true);
-    setCompileErrorText(null);
-    setCompileErrorPayload(null);
-    setCompileResult(null);
+  const canOpenWallet = allGatesPass(gates);
+
+  // Advance step machine for gating / ready (without clobbering deploy phases).
+  useEffect(() => {
+    if (!artifactsCurrent || !artifacts) {
+      return;
+    }
+    if (
+      step === "deploying" ||
+      step === "confirming" ||
+      step === "verifying" ||
+      step === "success" ||
+      step === "compiling" ||
+      step === "failed"
+    ) {
+      return;
+    }
+    if (canOpenWallet) {
+      if (step !== "ready") {
+        setStep("ready");
+      }
+      return;
+    }
+    if (step !== "gating" && step !== "compiled") {
+      setStep("gating");
+      return;
+    }
+    if (step === "compiled") {
+      setStep("gating");
+    }
+  }, [artifactsCurrent, artifacts, canOpenWallet, step]);
+
+  // Run / re-run simulation when prerequisites are met.
+  useEffect(() => {
+    if (!artifactsCurrent || !artifacts) {
+      setSimulation({ status: "idle" });
+      return;
+    }
+    if (!isConnected || !address) {
+      setSimulation({
+        status: "skipped",
+        message: "Connect a wallet to simulate deployment.",
+      });
+      return;
+    }
+    if (!onCorrectChain) {
+      setSimulation({
+        status: "skipped",
+        message: `Switch to ${targetChain?.name ?? `chain ${targetChainId}`} to simulate.`,
+      });
+      return;
+    }
+    if (!constructorParsed.ok) {
+      setSimulation({
+        status: "skipped",
+        message: constructorParsed.message,
+      });
+      return;
+    }
+    if (!publicClient) {
+      setSimulation({
+        status: "skipped",
+        message: "RPC client not ready yet.",
+      });
+      return;
+    }
+
+    const gen = ++simulateGenRef.current;
+    setSimulation({ status: "running" });
+
+    void (async () => {
+      const outcome: SimulationOutcome = await simulateContractDeploy({
+        publicClient,
+        account: address,
+        artifacts,
+        args: constructorParsed.args,
+      });
+      if (simulateGenRef.current !== gen) {
+        return;
+      }
+      if (outcome.status === "ok") {
+        setSimulation({
+          status: "ok",
+          gas: outcome.gas,
+          estimatedFeeWei: outcome.estimatedFeeWei,
+          estimatedFeeLabel: outcome.estimatedFeeLabel,
+        });
+      } else {
+        setSimulation({ status: "fail", message: outcome.message });
+      }
+    })();
+  }, [
+    artifacts,
+    artifactsCurrent,
+    isConnected,
+    address,
+    onCorrectChain,
+    targetChain,
+    targetChainId,
+    constructorParsed,
+    publicClient,
+  ]);
+
+  const persistDraftEdits = useCallback(
+    (next: { source: string; contractName: string; chainId: number }) => {
+      const saved = saveDeployDraft({
+        contractSource: next.source,
+        contractName: next.contractName.trim() || contractName,
+        chainId: next.chainId,
+        summary: draft?.summary,
+        sessionId: draft?.sessionId,
+      });
+      setDraft(saved);
+    },
+    [draft?.summary, draft?.sessionId, contractName],
+  );
+
+  const invalidateCompile = useCallback(() => {
+    compileAbortRef.current?.abort();
+    compileAbortRef.current = null;
+    simulateGenRef.current += 1;
+    verifyGenRef.current += 1;
+    setArtifacts(null);
+    setArtifactsFingerprint(null);
+    setSimulation({ status: "idle" });
+    setImmutableAck(false);
+    setVerifiedRecord(null);
+    setVerifiedOwner(null);
+    setFlowError(null);
     resetDeploy();
+    setStep("draft");
+  }, [resetDeploy]);
 
-    try {
-      const result = await postCompile({
-        source,
-        contractName: contractName.trim(),
-        chainId: targetChainId,
+  const onDraftFieldChange = useCallback(
+    (patch: Partial<{ source: string; contractName: string; chainId: number }>) => {
+      const next = {
+        source: patch.source ?? source,
+        contractName: patch.contractName ?? contractName,
+        chainId: patch.chainId ?? targetChainId,
+      };
+      if (patch.source !== undefined) setSource(patch.source);
+      if (patch.contractName !== undefined) setContractName(patch.contractName);
+      if (patch.chainId !== undefined) setTargetChainId(patch.chainId);
+
+      if (artifacts || step === "compiling" || step === "failed") {
+        invalidateCompile();
+      }
+      persistDraftEdits(next);
+    },
+    [
+      source,
+      contractName,
+      targetChainId,
+      artifacts,
+      step,
+      invalidateCompile,
+      persistDraftEdits,
+    ],
+  );
+
+  useEffect(() => {
+    if (isDeploying) {
+      setStep("deploying");
+      setVerifiedRecord(null);
+      setVerifiedOwner(null);
+      return;
+    }
+    if (deployTxHash && isConfirming) {
+      setStep("confirming");
+    }
+  }, [isDeploying, deployTxHash, isConfirming]);
+
+  // Map wallet rejection / send failures.
+  useEffect(() => {
+    if (!deployError) {
+      return;
+    }
+    const classified = classifyWalletDeployError(deployError);
+    setFlowError(classified);
+    setStep("failed");
+  }, [deployError]);
+
+  useEffect(() => {
+    if (receiptError) {
+      setFlowError(classifyWalletDeployError(receiptError));
+      setStep("failed");
+    }
+  }, [receiptError]);
+
+  // Post-deploy verification: receipt → getCode → owner() → localStorage.
+  useEffect(() => {
+    if (!isConfirmed || !receipt || !deployTxHash) {
+      return;
+    }
+    if (!artifacts || !artifactsCurrent || !address) {
+      return;
+    }
+    if (!publicClient) {
+      setStep("failed");
+      setFlowError({
+        code: "INTERNAL_ERROR",
+        message: "RPC client unavailable for post-deploy verification.",
+      });
+      return;
+    }
+
+    const gen = ++verifyGenRef.current;
+    setStep("verifying");
+    setFlowError(null);
+
+    void (async () => {
+      const result = await verifyDeployedContract({
+        publicClient,
+        receipt,
+        artifacts,
+        expectedOwner: address,
+        txHash: deployTxHash,
       });
 
+      if (verifyGenRef.current !== gen) {
+        return;
+      }
+
+      if (!result.ok) {
+        setStep("failed");
+        setFlowError({
+          code: result.code,
+          message: result.message,
+        });
+        setVerifiedRecord(null);
+        setVerifiedOwner(null);
+        return;
+      }
+
+      const record = saveDeployment({
+        address: result.address,
+        txHash: result.txHash,
+        chainId: artifacts.chainId,
+        contractName: artifacts.contractName,
+        abi: artifacts.abi,
+        summary: draft?.summary,
+        ownerAddress: result.owner,
+      });
+
+      setVerifiedRecord(record);
+      setVerifiedOwner(result.owner);
+      setStep("success");
+    })();
+  }, [
+    isConfirmed,
+    receipt,
+    deployTxHash,
+    artifacts,
+    artifactsCurrent,
+    address,
+    publicClient,
+    draft?.summary,
+  ]);
+  const handleCompile = useCallback(async () => {
+    compileAbortRef.current?.abort();
+    const controller = new AbortController();
+    compileAbortRef.current = controller;
+
+    setFlowError(null);
+    setArtifacts(null);
+    setArtifactsFingerprint(null);
+    setSimulation({ status: "idle" });
+    setImmutableAck(false);
+    setVerifiedRecord(null);
+    setVerifiedOwner(null);
+    resetDeploy();
+    setStep("compiling");
+
+    const name = contractName.trim();
+    if (!name) {
+      setStep("failed");
+      setFlowError({
+        code: "COMPILE_FAILED",
+        message: "Contract name is required before compile.",
+        causeCode: "INVALID_BODY",
+      });
+      return;
+    }
+
+    if (!targetChain) {
+      setStep("failed");
+      setFlowError({
+        code: "UNSUPPORTED_CHAIN",
+        message: `Unsupported chain. Supported: ${formatSupportedChainsList()}.`,
+      });
+      return;
+    }
+
+    if (!source.trim()) {
+      setStep("failed");
+      setFlowError({
+        code: "COMPILE_FAILED",
+        message: "Solidity source is empty.",
+        causeCode: "INVALID_BODY",
+      });
+      return;
+    }
+
+    const fingerprint = compileInputsFingerprint({
+      source,
+      contractName: name,
+      chainId: targetChainId,
+    });
+
+    try {
+      const result = await postCompile(
+        {
+          source,
+          contractName: name,
+          chainId: targetChainId,
+        },
+        { signal: controller.signal },
+      );
+
+      if (controller.signal.aborted) {
+        return;
+      }
+
       if (isCompileSuccess(result)) {
-        setCompileResult(result);
+        const nextArtifacts = toDeployArtifacts(result);
+        setArtifacts(nextArtifacts);
+        setArtifactsFingerprint(fingerprint);
+        setStep("gating");
+        persistDraftEdits({
+          source,
+          contractName: name,
+          chainId: targetChainId,
+        });
         return;
       }
 
       if (isCompileError(result)) {
-        setCompileErrorText(`${result.code}: ${result.message}`);
-        setCompileErrorPayload({
-          code: result.code,
+        setStep("failed");
+        setFlowError({
+          code: "COMPILE_FAILED",
           message: result.message,
           details: result.details,
+          causeCode: result.code,
         });
       }
     } catch (error) {
-      setCompileErrorText(
-        error instanceof Error ? error.message : "Compile request failed.",
-      );
-    } finally {
-      setCompileBusy(false);
-    }
-  }, [source, contractName, targetChainId, resetDeploy]);
-
-  const handleDeploy = useCallback(() => {
-    if (!compileResult || !isConnected) {
-      return;
-    }
-    if (!onCorrectChain) {
-      return;
-    }
-    if (mainnetBlocked) {
-      return;
-    }
-    if (needsConstructorArgs) {
-      const missing = constructorInputs.some(
-        (_, i) => !constructorArgs[i]?.trim(),
-      );
-      if (missing) {
-        setCompileErrorText(
-          "Fill every constructor argument before deploying.",
-        );
+      if (controller.signal.aborted) {
         return;
       }
+      if (error instanceof DOMException && error.name === "AbortError") {
+        return;
+      }
+      setStep("failed");
+      setFlowError({
+        code: "COMPILE_FAILED",
+        message:
+          error instanceof Error ? error.message : "Compile request failed.",
+        causeCode: "INTERNAL_ERROR",
+      });
+    } finally {
+      if (compileAbortRef.current === controller) {
+        compileAbortRef.current = null;
+      }
+    }
+  }, [
+    source,
+    contractName,
+    targetChainId,
+    targetChain,
+    resetDeploy,
+    persistDraftEdits,
+  ]);
+
+  const handleDeploy = useCallback(() => {
+    // Impossible to bypass from UI: re-check every gate.
+    if (!artifacts || !artifactsCurrent || !canOpenWallet) {
+      setFlowError({
+        code: "INTERNAL_ERROR",
+        message:
+          "Safety gates are not all passing. Deploy is blocked until every check is green.",
+      });
+      return;
+    }
+    if (!constructorParsed.ok) {
+      setFlowError({
+        code: "MISSING_CONSTRUCTOR_ARGS",
+        message: constructorParsed.message,
+      });
+      return;
     }
 
-    const args = needsConstructorArgs
-      ? constructorInputs.map((input, i) => {
-          const raw = constructorArgs[i]?.trim() ?? "";
-          if (input.type.startsWith("uint") || input.type.startsWith("int")) {
-            return BigInt(raw);
-          }
-          if (input.type === "bool") {
-            return raw === "true" || raw === "1";
-          }
-          return raw;
-        })
-      : [];
+    setFlowError(null);
+    setStep("deploying");
 
     deployContract({
-      abi: compileResult.abi as Abi,
-      bytecode: compileResult.bytecode as Hex,
-      args,
-      chainId: targetChainId,
+      abi: artifacts.abi as Abi,
+      bytecode: artifacts.bytecode as Hex,
+      args: constructorParsed.args,
+      chainId: artifacts.chainId,
     });
   }, [
-    compileResult,
-    isConnected,
-    onCorrectChain,
-    mainnetBlocked,
-    needsConstructorArgs,
-    constructorInputs,
-    constructorArgs,
+    artifacts,
+    artifactsCurrent,
+    canOpenWallet,
+    constructorParsed,
     deployContract,
-    targetChainId,
   ]);
 
   const handleFixInChat = () => {
-    if (!compileErrorPayload) {
+    if (!flowError || flowError.code !== "COMPILE_FAILED") {
       return;
     }
-    savePendingCompileError(compileErrorPayload);
+    savePendingCompileError({
+      code: flowError.causeCode ?? flowError.code,
+      message: flowError.message,
+      details: flowError.details,
+    });
   };
+
+  const review: DeployReviewSnapshot | null = useMemo(() => {
+    if (!artifacts || !artifactsCurrent) {
+      return null;
+    }
+    const chain = getSupportedChain(artifacts.chainId);
+    return {
+      contractName: artifacts.contractName,
+      chainId: artifacts.chainId,
+      networkName: chain?.name ?? `Chain ${artifacts.chainId}`,
+      ownerAddress: address ?? "(connect wallet)",
+      summary:
+        draft?.summary?.trim() ||
+        `${artifacts.contractName} — Ownable / Pausable / ReentrancyGuard contract generated for ChainPilot.`,
+      estimatedGasFeeWei:
+        simulation.status === "ok"
+          ? simulation.estimatedFeeWei.toString()
+          : undefined,
+      estimatedGasFeeLabel:
+        simulation.status === "ok" ? simulation.estimatedFeeLabel : undefined,
+    };
+  }, [artifacts, artifactsCurrent, address, draft?.summary, simulation]);
 
   if (!hydratedDraft) {
     return (
@@ -229,12 +680,46 @@ export function DeployPanel() {
     );
   }
 
+  const compiling = step === "compiling";
+  const showPostCompile = Boolean(
+    artifactsCurrent &&
+      artifacts &&
+      (hasCompileArtifacts(step) || step === "failed"),
+  );
+
+  const showDeployButton =
+    showPostCompile &&
+    isDeployButtonStep(step) &&
+    canOpenWallet &&
+    step !== "deploying" &&
+    step !== "confirming" &&
+    step !== "verifying" &&
+    step !== "success";
+
+  const loadingLabel =
+    step === "compiling"
+      ? DEPLOY_STEP_LOADING_COPY.compiling
+      : simulation.status === "running"
+        ? DEPLOY_STEP_LOADING_COPY.simulating
+        : step === "deploying"
+          ? DEPLOY_STEP_LOADING_COPY.deploying
+          : step === "confirming"
+            ? DEPLOY_STEP_LOADING_COPY.confirming
+            : step === "verifying"
+              ? DEPLOY_STEP_LOADING_COPY.verifying
+              : null;
+
   return (
     <div className="flex flex-col gap-8">
+      <DeployFlowStepper step={step} />
+
       {!draft && (
         <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-900 dark:text-amber-100">
           No draft from chat yet. Generate one on{" "}
-          <Link href="/chat" className="font-medium underline underline-offset-2">
+          <Link
+            href="/chat"
+            className="font-medium underline underline-offset-2"
+          >
             /chat
           </Link>
           , or paste Solidity below.
@@ -244,6 +729,12 @@ export function DeployPanel() {
       {draft?.summary && (
         <p className="text-sm text-zinc-600 dark:text-zinc-400">
           Draft from chat: {draft.summary}
+        </p>
+      )}
+
+      {targetChain?.warning && (
+        <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-900 dark:text-amber-100">
+          {targetChain.warning}
         </p>
       )}
 
@@ -258,9 +749,12 @@ export function DeployPanel() {
           <input
             type="text"
             value={contractName}
-            onChange={(e) => setContractName(e.target.value)}
+            onChange={(e) =>
+              onDraftFieldChange({ contractName: e.target.value })
+            }
+            disabled={compiling}
             spellCheck={false}
-            className="h-11 rounded-md border border-zinc-300 bg-white px-3 font-mono text-sm outline-none ring-zinc-400 focus:ring-2 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+            className="h-11 rounded-md border border-zinc-300 bg-white px-3 font-mono text-sm outline-none ring-zinc-400 focus:ring-2 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
           />
         </label>
         <label className="flex flex-col gap-1.5 text-sm">
@@ -270,8 +764,11 @@ export function DeployPanel() {
           <input
             type="number"
             value={targetChainId}
-            onChange={(e) => setTargetChainId(Number(e.target.value))}
-            className="h-11 rounded-md border border-zinc-300 bg-white px-3 font-mono text-sm outline-none ring-zinc-400 focus:ring-2 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+            onChange={(e) =>
+              onDraftFieldChange({ chainId: Number(e.target.value) })
+            }
+            disabled={compiling}
+            className="h-11 rounded-md border border-zinc-300 bg-white px-3 font-mono text-sm outline-none ring-zinc-400 focus:ring-2 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
           />
           <span className="text-xs text-zinc-500">
             {targetChain
@@ -285,76 +782,73 @@ export function DeployPanel() {
           </span>
           <textarea
             value={source}
-            onChange={(e) => setSource(e.target.value)}
-            rows={14}
+            onChange={(e) => onDraftFieldChange({ source: e.target.value })}
+            disabled={compiling}
+            rows={12}
             spellCheck={false}
-            className="resize-y rounded-md border border-zinc-300 bg-white px-3 py-2 font-mono text-xs leading-5 outline-none ring-zinc-400 focus:ring-2 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+            className="resize-y rounded-md border border-zinc-300 bg-white px-3 py-2 font-mono text-xs leading-5 outline-none ring-zinc-400 focus:ring-2 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
           />
         </label>
-        <button
-          type="button"
-          onClick={() => void handleCompile()}
-          disabled={
-            compileBusy || !source.trim() || !contractName.trim() || !targetChain
-          }
-          className="inline-flex h-11 w-fit items-center justify-center rounded-md bg-zinc-900 px-5 text-sm font-medium text-white hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
-        >
-          {compileBusy ? "Compiling…" : "Compile"}
-        </button>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={() => void handleCompile()}
+            disabled={
+              compiling ||
+              !source.trim() ||
+              !contractName.trim() ||
+              !targetChain
+            }
+            className="inline-flex h-11 w-fit items-center justify-center rounded-md bg-zinc-900 px-5 text-sm font-medium text-white hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
+          >
+            {compiling ? "Compiling…" : "Compile & Prepare Deployment"}
+          </button>
+          {artifacts && !artifactsCurrent && !compiling ? (
+            <p className="text-xs text-amber-800 dark:text-amber-200">
+              Draft changed — previous bytecode discarded. Compile again.
+            </p>
+          ) : null}
+        </div>
       </section>
 
-      {compileErrorText && (
-        <div className="flex flex-col gap-2 rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-800 dark:text-red-200">
-          <p role="alert">{compileErrorText}</p>
-          {compileErrorPayload?.details?.slice(0, 5).map((d) => (
-            <p key={d} className="font-mono text-xs opacity-90">
-              {d}
+      <DeployCompileStatus
+        compiling={compiling}
+        artifacts={artifactsCurrent ? artifacts : null}
+        error={
+          flowError &&
+          (flowError.code === "COMPILE_FAILED" ||
+            flowError.code === "UNSUPPORTED_CHAIN")
+            ? flowError
+            : null
+        }
+        stale={Boolean(artifacts && !artifactsCurrent)}
+        onFixInChat={handleFixInChat}
+      />
+
+      {flowError &&
+        flowError.code !== "COMPILE_FAILED" &&
+        flowError.code !== "UNSUPPORTED_CHAIN" && (
+          <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-800 dark:text-red-200">
+            <p role="alert">
+              <span className="font-mono text-xs">{flowError.code}</span>
+              {" — "}
+              {messageForDeployError(flowError)}
             </p>
-          ))}
-          {compileErrorPayload && (
-            <Link
-              href="/chat"
-              onClick={handleFixInChat}
-              className="w-fit text-sm font-medium underline underline-offset-2"
-            >
-              Fix in chat
-            </Link>
-          )}
-        </div>
+          </div>
+        )}
+
+      {loadingLabel && step !== "compiling" && (
+        <p className="text-sm text-zinc-500 dark:text-zinc-400" role="status">
+          {loadingLabel}
+        </p>
       )}
 
-      {compileResult && (
-        <section className="flex flex-col gap-4 rounded-lg border border-zinc-200 bg-white px-4 py-4 dark:border-zinc-800 dark:bg-zinc-900">
+      {showPostCompile && artifacts && review && (
+        <section className="flex flex-col gap-6 rounded-lg border border-zinc-200 bg-white px-4 py-4 dark:border-zinc-800 dark:bg-zinc-900">
           <h2 className="text-sm font-medium uppercase tracking-wide text-zinc-500">
-            Artifacts
+            Pre-deployment gates
           </h2>
-          <dl className="grid gap-2 text-sm">
-            <div>
-              <dt className="inline font-medium">Bytecode size: </dt>
-              <dd className="inline font-mono">
-                {compileResult.deployHints.estimatedBytecodeSize} bytes
-              </dd>
-            </div>
-            <div>
-              <dt className="inline font-medium">Compiler: </dt>
-              <dd className="inline font-mono">
-                {compileResult.compiler.version} /{" "}
-                {compileResult.compiler.evmVersion}
-              </dd>
-            </div>
-            {compileResult.deployHints.mainnetWarning && (
-              <p className="text-amber-800 dark:text-amber-200">
-                {compileResult.deployHints.mainnetWarning}
-              </p>
-            )}
-            {compileResult.warnings.length > 0 && (
-              <ul className="list-disc pl-5 text-xs text-zinc-500">
-                {compileResult.warnings.map((w) => (
-                  <li key={w}>{w}</li>
-                ))}
-              </ul>
-            )}
-          </dl>
 
           {needsConstructorArgs && (
             <div className="flex flex-col gap-2">
@@ -362,7 +856,10 @@ export function DeployPanel() {
                 Constructor arguments
               </p>
               {constructorInputs.map((input, index) => (
-                <label key={`${input.name}-${index}`} className="flex flex-col gap-1 text-sm">
+                <label
+                  key={`${input.name}-${index}`}
+                  className="flex flex-col gap-1 text-sm"
+                >
                   <span className="font-mono text-xs text-zinc-500">
                     {input.name || `arg${index}`} ({input.type})
                   </span>
@@ -383,69 +880,53 @@ export function DeployPanel() {
 
           <div className="flex flex-col gap-3">
             <h3 className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
-              Network for deploy
+              Network
             </h3>
             <NetworkSwitcher />
           </div>
 
-          {!isConnected && (
-            <p className="text-sm text-zinc-600 dark:text-zinc-400">
-              Connect your wallet to deploy. ChainPilot never holds a deploy key.
-            </p>
-          )}
-
-          {isConnected && !onCorrectChain && targetChain && (
-            <div className="flex flex-col gap-2">
-              <p className="text-sm text-amber-800 dark:text-amber-200">
-                Wallet is on chain {walletChainId}; draft targets{" "}
-                {targetChain.name} ({targetChainId}).
-              </p>
-              <button
-                type="button"
-                disabled={isSwitching || !switchChain}
-                onClick={() => switchChain?.({ chainId: targetChainId })}
-                className="inline-flex h-10 w-fit items-center justify-center rounded-md bg-zinc-900 px-4 text-sm font-medium text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
-              >
-                {isSwitching
-                  ? "Switching…"
-                  : `Switch to ${targetChain.name}`}
-              </button>
-            </div>
-          )}
-
-          {mainnetBlocked && (
-            <p className="text-sm text-amber-800 dark:text-amber-200">
-              Acknowledge mainnet risk in the network section before deploying
-              to Avalanche C-Chain.
-            </p>
-          )}
-
-          <button
-            type="button"
-            onClick={handleDeploy}
-            disabled={
-              !isConnected ||
-              !onCorrectChain ||
-              mainnetBlocked ||
-              isDeploying ||
-              isConfirming
+          <DeployGateList
+            gates={gates}
+            targetChainId={targetChainId}
+            switching={isSwitching}
+            onSwitchChain={
+              targetChain
+                ? () => switchChain?.({ chainId: targetChainId })
+                : undefined
             }
-            className="inline-flex h-11 w-fit items-center justify-center rounded-md bg-emerald-700 px-5 text-sm font-medium text-white hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {isDeploying
-              ? "Confirm in wallet…"
-              : isConfirming
-                ? "Waiting for confirmation…"
-                : "Deploy with wallet"}
-          </button>
+          />
 
-          {(deployError || receiptError) && (
-            <p className="text-sm text-red-600 dark:text-red-400" role="alert">
-              {deployError?.message ?? receiptError?.message}
+          <DeployReviewCard
+            review={review}
+            constructorInputs={constructorInputs}
+            constructorValues={constructorArgs}
+            behaviorNotes={defaultBehaviorNotes(needsConstructorArgs)}
+            immutableAck={immutableAck}
+            onImmutableAckChange={setImmutableAck}
+            disabled={step === "deploying" || step === "confirming"}
+          />
+
+          {/* Deploy control is omitted entirely until every gate passes. */}
+          {showDeployButton ? (
+            <button
+              type="button"
+              onClick={handleDeploy}
+              className="inline-flex h-11 w-fit items-center justify-center rounded-md bg-emerald-700 px-5 text-sm font-medium text-white hover:bg-emerald-600"
+            >
+              Deploy Contract
+            </button>
+          ) : step === "success" ? null : (
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              Deploy Contract stays hidden until every safety check passes
+              {step === "deploying" ||
+              step === "confirming" ||
+              step === "verifying"
+                ? ` · ${loadingLabel ?? step}`
+                : "."}
             </p>
           )}
 
-          {deployTxHash && (
+          {deployTxHash && step !== "success" && (
             <p className="break-all text-sm text-zinc-700 dark:text-zinc-300">
               Tx:{" "}
               {explorerTxUrl(targetChainId, deployTxHash) ? (
@@ -463,38 +944,21 @@ export function DeployPanel() {
             </p>
           )}
 
-          {isConfirmed && deployedAddress && (
-            <div className="rounded-md bg-emerald-500/10 px-3 py-3 text-sm text-emerald-900 dark:text-emerald-100">
-              <p className="font-medium">Deployed</p>
-              <p className="mt-1 break-all font-mono">{deployedAddress}</p>
-              {address && (
-                <p className="mt-2 text-xs opacity-90">
-                  Deployer wallet:{" "}
-                  <span className="font-mono">{address}</span>
-                </p>
-              )}
-              {explorerAddressUrl(targetChainId, deployedAddress) && (
-                <a
-                  href={explorerAddressUrl(targetChainId, deployedAddress)!}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="mt-2 inline-block font-medium underline underline-offset-2"
-                >
-                  View on {targetChain?.explorer.name ?? "explorer"}
-                </a>
-              )}
-              <p className="mt-2">
-                Confirm{" "}
-                <code className="font-mono text-xs">owner()</code> on{" "}
-                <Link href="/" className="underline underline-offset-2">
-                  Verify
-                </Link>
-                .
-              </p>
-            </div>
-          )}
+          {step === "success" && verifiedRecord && verifiedOwner ? (
+            <DeploySuccessCard
+              record={verifiedRecord}
+              ownerAddress={verifiedOwner}
+            />
+          ) : null}
         </section>
       )}
+
+      {step === "success" && verifiedRecord && verifiedOwner && !showPostCompile ? (
+        <DeploySuccessCard
+          record={verifiedRecord}
+          ownerAddress={verifiedOwner}
+        />
+      ) : null}
     </div>
   );
 }
