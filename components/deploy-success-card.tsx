@@ -7,7 +7,7 @@
 import Link from "next/link";
 
 import { IntegrationPackPanel } from "@/components/integration-pack-panel";
-import type { DeploymentRecord } from "@/lib/client/deployment-history";
+import type { DeploymentRecord } from "@/lib/deployments/types";
 import { useCopiedState } from "@/lib/client/use-copied-state";
 import { getSupportedChain } from "@/lib/chains";
 

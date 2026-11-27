@@ -7,7 +7,8 @@ Deploy real, pre-tested smart contracts on Avalanche with **your own wallet**.
 - **Phase 3:** Production compile pipeline — `POST /api/compile` returns ABI + bytecode for wallet deploy
 - **Phase 4:** AI chat generation — `POST /api/chat` (OpenAI-compatible) with validate+compile gates before `readyToCompile`
 - **Phase 5:** Gated deploy UI — `/chat` → `/deploy` compile → safety gates → wallet deploy → verified success
-- **Phase 6:** Integration pack + `/dashboard` (pause/unpause, archive locally, re-download pack)
+- **Phase 6:** Integration pack + `/dashboard` (pause/unpause, archive, re-download pack)
+- **Phase 7:** Neon Postgres + Prisma — deployments persist across sessions/devices via `/api/deployments`
 
 Quality agreement: [`rules.md`](rules.md)  
 AI runtime prompt: [`prompts/contract-generator.md`](prompts/contract-generator.md)  
@@ -58,8 +59,24 @@ Edit both env files:
 | `PRIVATE_KEY` | Foundry only | `0x…` hex. **Never** use `NEXT_PUBLIC_` |
 | `FUJI_RPC_URL` | Foundry | Same public RPC is fine for Fuji deploys |
 | `SNOWTRACE_API_KEY` | Verify | Placeholder `verify` often works on Fuji |
+| `DATABASE_URL` | Next.js API | Neon **pooled** connection string (runtime) |
+| `DATABASE_URL_UNPOOLED` | Prisma CLI | Neon **direct** URL for `db push` / migrate |
 
 Compiler note: solc-js is pinned to **0.8.24** (same as Foundry). See `.env.example` comment for `SOLC_VERSION`.
+
+### Neon database (Phase 7)
+
+1. Create a free project at [console.neon.tech](https://console.neon.tech).
+2. **Connect** → copy the **pooled** URL (`-pooler` in the hostname) into `DATABASE_URL`.
+3. Copy the **direct / unpooled** URL into `DATABASE_URL_UNPOOLED`.
+4. Push the Prisma schema:
+
+```bash
+npm run db:generate
+npm run db:push
+```
+
+Without `DATABASE_URL`, verified deploys fail with `DB_ERROR` (no false success) and `/dashboard` cannot load rows.
 
 ---
 
@@ -222,7 +239,7 @@ Handoff: chat saves a draft to `sessionStorage` and links with **Compile & Prepa
 - Require `receipt.status === "success"`
 - `getCode(address)` must be non-empty
 - `owner()` must equal the connected wallet
-- Only then save a `localStorage` record and show the verified success screen
+- `POST /api/deployments` must succeed — only then show the verified success screen
 
 Compile failures can **Fix in chat** (pending error consumed on `/chat`).
 
@@ -241,14 +258,14 @@ Copy each file individually or **Download integration pack** (zip).
 
 ### `/dashboard`
 
-- Lists deployments whose saved `ownerAddress` matches the connected wallet
-- Status: **Active** / **Paused** (live `paused()`) / **Archived** (local only)
-- Actions: Pause / Unpause (owner + correct chain), View integration pack, Archive
-- **Archive ≠ delete** — hides in the UI; on-chain contract is unchanged
+- Lists deployments for the connected wallet via `GET /api/deployments`
+- Status: **Active** / **Paused** (live `paused()` + DB `status`) / **Archived** (DB)
+- Actions: Pause / Unpause (owner + correct chain → `PATCH` status), View integration pack, Archive
+- **Archive ≠ delete** — sets DB `status=archived`; on-chain contract is unchanged
 - Archive confirm warns if the contract holds native AVAX (“Withdraw funds first”)
 - Toggle **Show archived** to reveal soft-hidden rows
 
-Deployments persist in `localStorage` (`chainpilot.deployments.v2`, migrates from v1).
+Deployments persist in **Neon Postgres** (Prisma). Same wallet on another device sees the same list.
 
 ---
 
@@ -297,8 +314,8 @@ Open [http://localhost:3000](http://localhost:3000):
 1. Connect your wallet on Fuji (mainnet stays locked until risk ack)
 2. `/chat` — describe a contract; when ready, **Compile & Prepare Deployment**
 3. `/deploy` — compile, pass every safety gate, confirm in wallet
-4. Wait for verified success — copy the integration pack or download the zip
-5. `/dashboard` — pause/unpause, archive, or re-open the pack
+4. Wait for verified success (on-chain checks + Neon save) — copy the integration pack or download the zip
+5. `/dashboard` — pause/unpause, archive, or re-open the pack (works across browsers/devices)
 6. `/` — optional re-check `owner()` matches
 
 ---
@@ -329,14 +346,18 @@ app/dashboard/              Owner deployments + pause/archive/packs
 app/api/check-chain/        Supported-chain check for the AI layer
 app/api/compile/            Validate + solc-js → ABI/bytecode
 app/api/chat/               AI contract generation (OpenAI-compatible)
+app/api/deployments/        Persist / list / patch deployments (Neon)
 components/                 AppShell, chat/deploy/dashboard UI
 lib/chains.ts               Supported-chain registry (source of truth)
 lib/pipeline/               Compile pipeline (validate, solc, post-checks)
 lib/ai/                     Chat session, prompts, OpenAI client, orchestrator
 lib/deploy/                 Deploy wizard types, preflight, verify, error copy
+lib/db/                     Prisma client + deployment helpers (server-only)
+lib/deployments/            Shared DeploymentRecord types (client-safe)
 lib/integration/            Integration pack builders + zip
-lib/client/                 Browser helpers (chat/compile/draft/history/copy)
+lib/client/                 Browser helpers (chat/compile/draft/deployments API)
 lib/wagmi.ts                RainbowKit/wagmi config from registry
+prisma/schema.prisma        Neon deployments schema
 fixtures/compile/           Compile smoke-test Solidity fixtures
 scripts/test-compile.mjs    npm run test:compile
 contracts/SimpleVault.sol   Reference vault (EVM-portable)
@@ -367,7 +388,9 @@ rules.md
 - [ ] `/deploy` compiles; Deploy hidden until all gates pass
 - [ ] Simulation revert / low balance / missing immutable ack block deploy
 - [ ] After wallet tx: getCode + owner() pass before “Verified deployment”
-- [ ] Verified deploy saved in localStorage; explorer link works
+- [ ] Neon `DATABASE_URL` set; `npm run db:push` applied
+- [ ] Verified deploy saved via `POST /api/deployments`; explorer link works
+- [ ] Missing DB config → `DB_ERROR` / no false success
 - [ ] Integration pack copy + zip works from success screen
-- [ ] `/dashboard` lists owner deploys; pause/unpause works as owner
-- [ ] Archive hides locally; Show archived reveals; on-chain contract unchanged
+- [ ] `/dashboard` lists owner deploys across sessions; pause/unpause works as owner
+- [ ] Archive sets DB archived; Show archived reveals; on-chain contract unchanged

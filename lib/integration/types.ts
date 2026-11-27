@@ -2,7 +2,7 @@
  * Integration pack artifacts generated after a verified deploy.
  */
 
-import type { DeploymentRecord } from "@/lib/client/deployment-history";
+import type { DeploymentRecord } from "@/lib/deployments/types";
 import type { Abi } from "@/lib/pipeline/types";
 
 export type DeploymentJson = {
@@ -34,14 +34,17 @@ export type IntegrationPack = {
   zipBasename: string;
 };
 
-export type IntegrationPackSource = Pick<
-  DeploymentRecord,
-  | "address"
-  | "txHash"
-  | "chainId"
-  | "contractName"
-  | "abi"
-  | "summary"
-  | "timestamp"
-  | "ownerAddress"
->;
+/** Minimal fields needed to build pack artifacts (API or legacy local rows). */
+export type IntegrationPackSource = {
+  address: string;
+  txHash: string;
+  chainId: number;
+  contractName: string;
+  abi: Abi;
+  timestamp: number;
+  summary?: string;
+  ownerAddress?: string;
+};
+
+/** Full DB-backed record also satisfies IntegrationPackSource. */
+export type { DeploymentRecord };

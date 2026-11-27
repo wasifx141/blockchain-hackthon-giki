@@ -38,10 +38,8 @@ import {
   savePendingCompileError,
   type DeployDraft,
 } from "@/lib/client/deploy-draft";
-import {
-  saveDeployment,
-  type DeploymentRecord,
-} from "@/lib/client/deployment-history";
+import { postDeployment } from "@/lib/client/deployments-api";
+import type { DeploymentRecord } from "@/lib/deployments/types";
 import {
   formatSupportedChainsList,
   getSupportedChain,
@@ -422,7 +420,8 @@ export function DeployPanel() {
     }
   }, [receiptError]);
 
-  // Post-deploy verification: receipt → getCode → owner() → localStorage.
+  // Post-deploy: receipt → getCode → owner() → POST /api/deployments.
+  // Success UI only after the DB write succeeds.
   useEffect(() => {
     if (!isConfirmed || !receipt || !deployTxHash) {
       return;
@@ -467,17 +466,37 @@ export function DeployPanel() {
         return;
       }
 
-      const record = saveDeployment({
-        address: result.address,
-        txHash: result.txHash,
-        chainId: artifacts.chainId,
+      const saved = await postDeployment({
+        walletAddress: result.owner,
+        contractAddress: result.address,
         contractName: artifacts.contractName,
+        chainId: artifacts.chainId,
+        txHash: result.txHash,
         abi: artifacts.abi,
-        summary: draft?.summary,
-        ownerAddress: result.owner,
+        bytecode: artifacts.bytecode,
+        ...(draft?.summary?.trim()
+          ? { summary: draft.summary.trim() }
+          : {}),
+        deployedAt: Date.now(),
       });
 
-      setVerifiedRecord(record);
+      if (verifyGenRef.current !== gen) {
+        return;
+      }
+
+      if (!saved.success) {
+        setStep("failed");
+        setFlowError({
+          code: "DB_ERROR",
+          message: saved.message,
+          causeCode: saved.code,
+        });
+        setVerifiedRecord(null);
+        setVerifiedOwner(null);
+        return;
+      }
+
+      setVerifiedRecord(saved.deployment);
       setVerifiedOwner(result.owner);
       setStep("success");
     })();

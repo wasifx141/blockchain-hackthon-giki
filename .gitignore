@@ -47,6 +47,9 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
+# Prisma generated client (recreated by postinstall / db:generate)
+/lib/generated/prisma
+
 # Foundry
 cache/
 broadcast/

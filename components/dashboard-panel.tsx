@@ -1,59 +1,80 @@
 "use client";
 
 /**
- * /dashboard body: deployments owned by the connected wallet.
+ * /dashboard body: deployments owned by the connected wallet (Neon via API).
  */
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAccount } from "wagmi";
 
 import { DashboardDeploymentCard } from "@/components/dashboard-deployment-card";
-import {
-  listDeployments,
-  type DeploymentRecord,
-} from "@/lib/client/deployment-history";
+import { fetchDeployments } from "@/lib/client/deployments-api";
+import type { DeploymentRecord } from "@/lib/deployments/types";
+import { isArchivedStatus } from "@/lib/deployments/types";
 
 export function DashboardPanel() {
   const { address, isConnected, status } = useAccount();
   const [showArchived, setShowArchived] = useState(false);
+  const [deployments, setDeployments] = useState<DeploymentRecord[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
-  const [hydrated, setHydrated] = useState(false);
-
-  useEffect(() => {
-    setHydrated(true);
-  }, []);
 
   const refresh = useCallback(() => {
     setRevision((n) => n + 1);
   }, []);
 
-  const deployments = useMemo(() => {
-    void revision;
-    if (!hydrated || !address) {
-      return [] as DeploymentRecord[];
+  useEffect(() => {
+    if (!address) {
+      setDeployments([]);
+      setError(null);
+      setLoading(false);
+      return;
     }
-    return listDeployments({
-      owner: address,
-      includeArchived: showArchived,
-    });
-  }, [address, showArchived, revision, hydrated]);
 
-  const archivedCount = useMemo(() => {
-    void revision;
-    if (!hydrated || !address) {
-      return 0;
+    const controller = new AbortController();
+    setLoading(true);
+    setError(null);
+
+    void (async () => {
+      // Always include archived so we can show the archived count + filter.
+      const result = await fetchDeployments(
+        { walletAddress: address, includeArchived: true },
+        { signal: controller.signal },
+      );
+
+      if (controller.signal.aborted) {
+        return;
+      }
+
+      if (!result.success) {
+        setDeployments([]);
+        setError(result.message);
+        setLoading(false);
+        return;
+      }
+
+      setDeployments(result.deployments);
+      setError(null);
+      setLoading(false);
+    })();
+
+    return () => {
+      controller.abort();
+    };
+  }, [address, revision]);
+
+  const archivedCount = useMemo(
+    () => deployments.filter((d) => isArchivedStatus(d.status)).length,
+    [deployments],
+  );
+
+  const visible = useMemo(() => {
+    if (showArchived) {
+      return deployments;
     }
-    return listDeployments({
-      owner: address,
-      archivedOnly: true,
-    }).length;
-  }, [address, revision, hydrated]);
-
-  if (!hydrated) {
-    return (
-      <p className="text-sm text-zinc-500 dark:text-zinc-400">Loading…</p>
-    );
-  }
+    return deployments.filter((d) => !isArchivedStatus(d.status));
+  }, [deployments, showArchived]);
 
   if (!isConnected || !address) {
     return (
@@ -67,7 +88,7 @@ export function DashboardPanel() {
           <Link href="/deploy" className="underline underline-offset-2">
             /deploy
           </Link>{" "}
-          appear after verified success.
+          appear after verified success (saved to Neon).
         </p>
       </div>
     );
@@ -96,7 +117,29 @@ export function DashboardPanel() {
         </label>
       </div>
 
-      {deployments.length === 0 ? (
+      {loading ? (
+        <p className="text-sm text-zinc-500 dark:text-zinc-400" role="status">
+          Loading deployments…
+        </p>
+      ) : null}
+
+      {error ? (
+        <div
+          className="rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-800 dark:text-red-200"
+          role="alert"
+        >
+          <p>{error}</p>
+          <button
+            type="button"
+            onClick={refresh}
+            className="mt-2 text-xs font-medium underline underline-offset-2"
+          >
+            Retry
+          </button>
+        </div>
+      ) : null}
+
+      {!loading && !error && visible.length === 0 ? (
         <div className="rounded-lg border border-dashed border-zinc-300 px-4 py-6 text-sm text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">
           {showArchived ? (
             <p>No deployments (including archived) for this wallet yet.</p>
@@ -120,18 +163,21 @@ export function DashboardPanel() {
             </p>
           )}
         </div>
-      ) : (
+      ) : null}
+
+      {!loading && !error && visible.length > 0 ? (
         <ul className="flex flex-col gap-4">
-          {deployments.map((record) => (
-            <li key={`${record.chainId}-${record.address.toLowerCase()}`}>
+          {visible.map((record) => (
+            <li key={record.id}>
               <DashboardDeploymentCard
                 record={record}
+                walletAddress={address}
                 onChanged={refresh}
               />
             </li>
           ))}
         </ul>
-      )}
+      ) : null}
     </div>
   );
 }

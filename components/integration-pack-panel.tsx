@@ -5,16 +5,16 @@
  */
 import { useMemo, useState } from "react";
 
-import type { DeploymentRecord } from "@/lib/client/deployment-history";
 import { useCopiedState } from "@/lib/client/use-copied-state";
 import {
   buildIntegrationPack,
   buildIntegrationZip,
   downloadBlob,
 } from "@/lib/integration/build-integration-pack";
+import type { IntegrationPackSource } from "@/lib/integration/types";
 
 type IntegrationPackPanelProps = {
-  record: DeploymentRecord;
+  record: IntegrationPackSource;
   /** Compact layout under the success card. */
   compact?: boolean;
 };

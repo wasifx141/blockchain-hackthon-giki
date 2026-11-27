@@ -8,7 +8,7 @@ import type { CompileSuccessResponse } from "@/lib/pipeline/types";
 
 /**
  * Ordered flow steps. UI must not treat `success` as reached unless
- * post-deploy checks passed and a DeploymentRecord was saved.
+ * post-deploy checks passed and POST /api/deployments succeeded.
  */
 export type DeployFlowStep =
   | "draft"
@@ -63,6 +63,7 @@ export type DeployErrorCode =
   | "OWNER_MISMATCH"
   | "COMPILE_FAILED"
   | "NO_DRAFT"
+  | "DB_ERROR"
   | "INTERNAL_ERROR";
 
 export type DeployFlowError = {

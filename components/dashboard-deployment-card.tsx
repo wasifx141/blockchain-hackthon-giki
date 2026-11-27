@@ -2,6 +2,7 @@
 
 /**
  * One deployment row on /dashboard: status, pause/unpause, pack, archive.
+ * Pause/archive mutations persist via PATCH /api/deployments/[id].
  */
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -23,18 +24,18 @@ import {
 } from "wagmi";
 
 import { IntegrationPackPanel } from "@/components/integration-pack-panel";
-import {
-  archiveDeployment,
-  isArchived,
-  unarchiveDeployment,
-  type DeploymentRecord,
-} from "@/lib/client/deployment-history";
+import { patchDeploymentApi } from "@/lib/client/deployments-api";
 import { formatRelativeTime } from "@/lib/client/format-relative-time";
 import { useCopiedState } from "@/lib/client/use-copied-state";
 import { getSupportedChain } from "@/lib/chains";
+import {
+  isArchivedStatus,
+  type DeploymentRecord,
+} from "@/lib/deployments/types";
 
 type DashboardDeploymentCardProps = {
   record: DeploymentRecord;
+  walletAddress: string;
   onChanged: () => void;
 };
 
@@ -42,6 +43,7 @@ type StatusKind = "active" | "paused" | "archived" | "unknown";
 
 export function DashboardDeploymentCard({
   record,
+  walletAddress,
   onChanged,
 }: DashboardDeploymentCardProps) {
   const { address, isConnected } = useAccount();
@@ -62,10 +64,11 @@ export function DashboardDeploymentCard({
   const [pendingAction, setPendingAction] = useState<"pause" | "unpause" | null>(
     null,
   );
+  const [patchBusy, setPatchBusy] = useState(false);
   const { copy, isCopied } = useCopiedState();
 
   const chain = getSupportedChain(record.chainId);
-  const archived = isArchived(record);
+  const archived = isArchivedStatus(record.status);
   const contractAddress = record.address as Address;
   const abi = record.abi as Abi;
   const onCorrectChain = isConnected && walletChainId === record.chainId;
@@ -119,26 +122,70 @@ export function DashboardDeploymentCard({
     }
   }, [address, onChainOwner]);
 
+  // Live on-chain pause when available; DB status for archived / fallback.
   const status: StatusKind = archived
     ? "archived"
     : paused === true
       ? "paused"
       : paused === false
         ? "active"
-        : "unknown";
+        : record.status === "paused"
+          ? "paused"
+          : record.status === "active"
+            ? "active"
+            : "unknown";
 
   const explorerUrl = chain
     ? `${chain.explorer.url}/address/${record.address}`
     : null;
 
   useEffect(() => {
-    if (!writeConfirmed) {
+    if (!writeConfirmed || !pendingAction) {
       return;
     }
-    setPendingAction(null);
-    resetWrite();
-    void refetchPaused();
-  }, [writeConfirmed, resetWrite, refetchPaused]);
+
+    const action = pendingAction;
+    let cancelled = false;
+
+    void (async () => {
+      setPatchBusy(true);
+      const result = await patchDeploymentApi(record.id, {
+        action: "setStatus",
+        status: action === "pause" ? "paused" : "active",
+        walletAddress,
+      });
+
+      if (cancelled) {
+        return;
+      }
+
+      setPatchBusy(false);
+      setPendingAction(null);
+      resetWrite();
+      void refetchPaused();
+
+      if (!result.success) {
+        setActionError(
+          `On-chain ${action} succeeded, but saving status failed: ${result.message}`,
+        );
+        return;
+      }
+
+      onChanged();
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    writeConfirmed,
+    pendingAction,
+    record.id,
+    walletAddress,
+    resetWrite,
+    refetchPaused,
+    onChanged,
+  ]);
 
   useEffect(() => {
     if (writeError) {
@@ -189,22 +236,46 @@ export function DashboardDeploymentCard({
     });
   }
 
-  function handleArchiveConfirm() {
+  async function handleArchiveConfirm() {
     if (!archiveAck) {
       return;
     }
-    archiveDeployment(record.chainId, record.address);
+    setActionError(null);
+    setPatchBusy(true);
+    const result = await patchDeploymentApi(record.id, {
+      action: "archive",
+      walletAddress,
+    });
+    setPatchBusy(false);
+
+    if (!result.success) {
+      setActionError(result.message);
+      return;
+    }
+
     setShowArchive(false);
     setArchiveAck(false);
     onChanged();
   }
 
-  function handleUnarchive() {
-    unarchiveDeployment(record.chainId, record.address);
+  async function handleUnarchive() {
+    setActionError(null);
+    setPatchBusy(true);
+    const result = await patchDeploymentApi(record.id, {
+      action: "unarchive",
+      walletAddress,
+    });
+    setPatchBusy(false);
+
+    if (!result.success) {
+      setActionError(result.message);
+      return;
+    }
+
     onChanged();
   }
 
-  const busy = isWriting || isConfirming;
+  const busy = isWriting || isConfirming || patchBusy;
   const canControl =
     isConnected && onCorrectChain && isOwner && !archived && !busy;
 
@@ -337,14 +408,16 @@ export function DashboardDeploymentCard({
         {archived ? (
           <button
             type="button"
-            onClick={handleUnarchive}
-            className="inline-flex h-9 items-center justify-center rounded-md border border-zinc-300 px-3 text-xs font-medium text-zinc-800 dark:border-zinc-600 dark:text-zinc-100"
+            disabled={patchBusy}
+            onClick={() => void handleUnarchive()}
+            className="inline-flex h-9 items-center justify-center rounded-md border border-zinc-300 px-3 text-xs font-medium text-zinc-800 disabled:opacity-50 dark:border-zinc-600 dark:text-zinc-100"
           >
-            Unarchive
+            {patchBusy ? "Unarchiving…" : "Unarchive"}
           </button>
         ) : (
           <button
             type="button"
+            disabled={patchBusy}
             onClick={() => {
               setShowArchive(true);
               setArchiveAck(false);
@@ -373,8 +446,8 @@ export function DashboardDeploymentCard({
         <div className="flex flex-col gap-3 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-3 text-sm text-amber-950 dark:text-amber-100">
           <p className="font-medium">Archive this deployment?</p>
           <p className="leading-6">
-            Archiving only hides it here. The contract remains on-chain forever
-            and can still hold funds.
+            Archiving only hides it on the dashboard. The contract remains
+            on-chain forever and can still hold funds.
           </p>
           {balanceLoading ? (
             <p className="text-xs">Checking contract balance…</p>
@@ -401,21 +474,22 @@ export function DashboardDeploymentCard({
               className="mt-0.5 h-4 w-4"
             />
             <span>
-              I understand archive is local-only and does not delete the
-              on-chain contract.
+              I understand archive only hides this row in ChainPilot and does
+              not delete the on-chain contract.
             </span>
           </label>
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              disabled={!archiveAck}
-              onClick={handleArchiveConfirm}
+              disabled={!archiveAck || patchBusy}
+              onClick={() => void handleArchiveConfirm()}
               className="inline-flex h-9 items-center justify-center rounded-md bg-amber-800 px-3 text-xs font-medium text-white disabled:opacity-50"
             >
-              Confirm archive
+              {patchBusy ? "Archiving…" : "Confirm archive"}
             </button>
             <button
               type="button"
+              disabled={patchBusy}
               onClick={() => {
                 setShowArchive(false);
                 setArchiveAck(false);

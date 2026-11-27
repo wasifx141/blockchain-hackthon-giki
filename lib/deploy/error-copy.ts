@@ -30,6 +30,8 @@ export const DEPLOY_ERROR_COPY: Record<DeployErrorCode, string> = {
   COMPILE_FAILED:
     "Compilation failed. Fix the Solidity (or use Fix in chat) and compile again.",
   NO_DRAFT: "No contract draft loaded. Generate one in /chat or paste source.",
+  DB_ERROR:
+    "On-chain deploy verified, but saving to the database failed. The contract is live — fix DATABASE_URL / Neon and retry saving from a redeploy, or check /api/deployments.",
   INTERNAL_ERROR: "Something went wrong in the deploy flow. Try again.",
 };
 
@@ -38,7 +40,7 @@ export const DEPLOY_STEP_LOADING_COPY = {
   simulating: "Simulating…",
   deploying: "Confirm in wallet…",
   confirming: "Waiting for confirmation…",
-  verifying: "Verifying on-chain…",
+  verifying: "Verifying on-chain and saving…",
 } as const;
 
 export function messageForDeployError(
