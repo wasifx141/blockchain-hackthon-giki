@@ -62,7 +62,9 @@ type PostBody = {
   txHash?: unknown;
   abi?: unknown;
   bytecode?: unknown;
+  source?: unknown;
   summary?: unknown;
+  originalDeploymentId?: unknown;
   deployedAt?: unknown;
 };
 
@@ -138,7 +140,11 @@ export async function POST(request: Request) {
       ...(typeof body.bytecode === "string"
         ? { bytecode: body.bytecode }
         : {}),
+      ...(typeof body.source === "string" ? { source: body.source } : {}),
       ...(typeof body.summary === "string" ? { summary: body.summary } : {}),
+      ...(typeof body.originalDeploymentId === "string"
+        ? { originalDeploymentId: body.originalDeploymentId }
+        : {}),
       ...(typeof body.deployedAt === "number" ||
       typeof body.deployedAt === "string"
         ? { deployedAt: body.deployedAt }

@@ -32,6 +32,7 @@ Quality is the requirement. Speed is not an excuse for broken or shallow work.
 - Phase 5 is the gated end-to-end UI: `/chat` → `/deploy` compile → preflight gates (wallet, chain, simulation, balance, immutable ack) → wallet `deployContract` → post-deploy `getCode` + `owner()` → `POST /api/deployments`. Never show “Deployed” unless verification **and** DB save both pass. No custodial keys.
 - Phase 6 is the post-deploy experience: integration pack (`deployment.json`, viem helpers, `.env.public`, wire-it prompt, zip) on success + `/dashboard` to list owner deployments, pause/unpause, and soft-archive. **Archive ≠ delete** — it only hides in the dashboard; the contract stays on-chain forever.
 - Phase 7 persists deployments in **Neon Postgres via Prisma** (`prisma/schema.prisma`, `lib/db/`, `/api/deployments`). Dashboard and deploy success must not use deployment localStorage. Mainnet risk ack may still use localStorage.
+- **Cross-chain conversion** is deterministic only: same stored Solidity → `POST /api/compile` with a new `chainId`. Never call AI to rewrite source for conversion. Dashboard **Deploy to another chain** → locked `/deploy` draft (`lib/conversion/`, `originalDeploymentId` lineage).
 - We are **not** locking the product into a handful of fixed contract templates. Quality and deployability are enforced by a strong system prompt and a compile/deploy pipeline, not by forcing every contract into hard-coded molds.
 
 ---
@@ -60,4 +61,5 @@ Chat marks `readyToCompile` only after local `validateSource` + `runCompilePipel
 
 - Supported chains live in [`lib/chains.ts`](lib/chains.ts) — single source of truth.
 - Primary / default: **Avalanche Fuji** (chain ID `43113`).
+- First-class testnets: **Ethereum Sepolia** (`11155111`), **Base Sepolia** (`84532`).
 - **Avalanche C-Chain** (chain ID `43114`) is supported but locked in the UI behind an explicit risk acknowledgment; do not treat mainnet as the default path.

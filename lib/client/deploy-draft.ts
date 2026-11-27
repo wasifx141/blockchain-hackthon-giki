@@ -16,6 +16,13 @@ export type DeployDraft = {
   summary?: string;
   /** Chat session that produced this draft (optional). */
   sessionId?: string;
+  /**
+   * When set, this draft is a cross-chain conversion from an existing
+   * deployment; POST /api/deployments stores the lineage.
+   */
+  originalDeploymentId?: string;
+  /** When true, deploy UI should keep target chain locked to draft.chainId. */
+  conversionLocked?: boolean;
   updatedAt: number;
 };
 
@@ -74,17 +81,26 @@ export function loadDeployDraft(): DeployDraft | null {
     ) {
       return null;
     }
-    return {
+    const draft: DeployDraft = {
       contractSource: parsed.contractSource,
       contractName: parsed.contractName,
       chainId: parsed.chainId,
-      summary:
-        typeof parsed.summary === "string" ? parsed.summary : undefined,
-      sessionId:
-        typeof parsed.sessionId === "string" ? parsed.sessionId : undefined,
       updatedAt:
         typeof parsed.updatedAt === "number" ? parsed.updatedAt : Date.now(),
     };
+    if (typeof parsed.summary === "string") {
+      draft.summary = parsed.summary;
+    }
+    if (typeof parsed.sessionId === "string") {
+      draft.sessionId = parsed.sessionId;
+    }
+    if (typeof parsed.originalDeploymentId === "string") {
+      draft.originalDeploymentId = parsed.originalDeploymentId;
+    }
+    if (parsed.conversionLocked === true) {
+      draft.conversionLocked = true;
+    }
+    return draft;
   } catch {
     return null;
   }

@@ -31,8 +31,14 @@ export function mapDeploymentRow(row: Deployment): DeploymentRecord {
   if (row.bytecode) {
     record.bytecode = row.bytecode;
   }
+  if (row.source?.trim()) {
+    record.source = row.source;
+  }
   if (row.summary) {
     record.summary = row.summary;
+  }
+  if (row.originalDeploymentId) {
+    record.originalDeploymentId = row.originalDeploymentId;
   }
   if (row.archivedAt) {
     record.archivedAt = row.archivedAt.getTime();

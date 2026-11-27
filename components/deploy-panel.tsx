@@ -166,6 +166,7 @@ export function DeployPanel() {
   }, []);
 
   const targetChain = getSupportedChain(targetChainId);
+  const conversionLocked = draft?.conversionLocked === true;
   const inputSnapshot = useMemo(
     () => ({
       source,
@@ -344,10 +345,18 @@ export function DeployPanel() {
         chainId: next.chainId,
         summary: draft?.summary,
         sessionId: draft?.sessionId,
+        originalDeploymentId: draft?.originalDeploymentId,
+        conversionLocked: draft?.conversionLocked,
       });
       setDraft(saved);
     },
-    [draft?.summary, draft?.sessionId, contractName],
+    [
+      draft?.summary,
+      draft?.sessionId,
+      draft?.originalDeploymentId,
+      draft?.conversionLocked,
+      contractName,
+    ],
   );
 
   const invalidateCompile = useCallback(() => {
@@ -369,6 +378,22 @@ export function DeployPanel() {
 
   const onDraftFieldChange = useCallback(
     (patch: Partial<{ source: string; contractName: string; chainId: number }>) => {
+      // Conversion drafts keep source + target chain fixed (deterministic, no AI).
+      if (conversionLocked) {
+        if (patch.chainId !== undefined && patch.chainId !== targetChainId) {
+          return;
+        }
+        if (patch.source !== undefined && patch.source !== source) {
+          return;
+        }
+        if (
+          patch.contractName !== undefined &&
+          patch.contractName !== contractName
+        ) {
+          return;
+        }
+      }
+
       const next = {
         source: patch.source ?? source,
         contractName: patch.contractName ?? contractName,
@@ -384,6 +409,7 @@ export function DeployPanel() {
       persistDraftEdits(next);
     },
     [
+      conversionLocked,
       source,
       contractName,
       targetChainId,
@@ -483,8 +509,13 @@ export function DeployPanel() {
         txHash: result.txHash,
         abi: artifacts.abi,
         bytecode: artifacts.bytecode,
+        // Persist exact editor source for deterministic cross-chain conversion.
+        ...(source.trim() ? { source } : {}),
         ...(draft?.summary?.trim()
           ? { summary: draft.summary.trim() }
+          : {}),
+        ...(draft?.originalDeploymentId
+          ? { originalDeploymentId: draft.originalDeploymentId }
           : {}),
         deployedAt: Date.now(),
       });
@@ -521,7 +552,9 @@ export function DeployPanel() {
     artifactsCurrent,
     address,
     publicClient,
+    source,
     draft?.summary,
+    draft?.originalDeploymentId,
     resetDeploy,
   ]);
   const handleCompile = useCallback(async () => {
@@ -573,6 +606,15 @@ export function DeployPanel() {
       source,
       contractName: name,
       chainId: targetChainId,
+    });
+
+    console.info("[deploy] compile", {
+      contractName: name,
+      chainId: targetChainId,
+      chainName: targetChain.name,
+      sourceLength: source.length,
+      conversionLocked: draft?.conversionLocked === true,
+      originalDeploymentId: draft?.originalDeploymentId ?? null,
     });
 
     try {
@@ -635,6 +677,8 @@ export function DeployPanel() {
     contractName,
     targetChainId,
     targetChain,
+    draft?.conversionLocked,
+    draft?.originalDeploymentId,
     resetDeploy,
     persistDraftEdits,
   ]);
@@ -762,11 +806,29 @@ export function DeployPanel() {
         </div>
       )}
 
-      {draft?.summary && (
+      {draft?.summary && !conversionLocked ? (
         <p className="text-sm text-zinc-600 dark:text-zinc-400">
           Draft from chat: {draft.summary}
         </p>
-      )}
+      ) : null}
+
+      {conversionLocked ? (
+        <div className="rounded-lg border border-sky-500/40 bg-sky-500/10 px-4 py-3 text-sm text-sky-950 dark:text-sky-100">
+          <p className="font-medium">Deploy to another chain</p>
+          <p className="mt-1 leading-6">
+            Same contract logic will be deployed on{" "}
+            <span className="font-medium">
+              {targetChain?.name ?? `chain ${targetChainId}`}
+            </span>
+            . Source is locked (no AI rewrite). You will pay gas on that chain.
+          </p>
+          {draft?.originalDeploymentId ? (
+            <p className="mt-2 font-mono text-[11px] opacity-80">
+              originalDeploymentId {draft.originalDeploymentId}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
 
       {targetChain?.warning && (
         <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-900 dark:text-amber-100">
@@ -788,7 +850,7 @@ export function DeployPanel() {
             onChange={(e) =>
               onDraftFieldChange({ contractName: e.target.value })
             }
-            disabled={compiling}
+            disabled={compiling || conversionLocked}
             spellCheck={false}
             className="h-11 rounded-md border border-zinc-300 bg-white px-3 font-mono text-sm outline-none ring-zinc-400 focus:ring-2 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
           />
@@ -803,13 +865,14 @@ export function DeployPanel() {
             onChange={(e) =>
               onDraftFieldChange({ chainId: Number(e.target.value) })
             }
-            disabled={compiling}
+            disabled={compiling || conversionLocked}
             className="h-11 rounded-md border border-zinc-300 bg-white px-3 font-mono text-sm outline-none ring-zinc-400 focus:ring-2 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
           />
           <span className="text-xs text-zinc-500">
             {targetChain
               ? targetChain.name
               : `Unsupported — ${formatSupportedChainsList()}`}
+            {conversionLocked ? " · locked for conversion" : ""}
           </span>
         </label>
         <label className="flex flex-col gap-1.5 text-sm">
@@ -819,11 +882,16 @@ export function DeployPanel() {
           <textarea
             value={source}
             onChange={(e) => onDraftFieldChange({ source: e.target.value })}
-            disabled={compiling}
+            disabled={compiling || conversionLocked}
             rows={12}
             spellCheck={false}
             className="resize-y rounded-md border border-zinc-300 bg-white px-3 py-2 font-mono text-xs leading-5 outline-none ring-zinc-400 focus:ring-2 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
           />
+          {conversionLocked ? (
+            <span className="text-xs text-zinc-500">
+              Source locked — same bytes as the original deployment.
+            </span>
+          ) : null}
         </label>
 
         <div className="flex flex-wrap items-center gap-3">

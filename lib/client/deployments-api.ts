@@ -33,7 +33,10 @@ export type CreateDeploymentRequest = {
   txHash: string;
   abi: Abi;
   bytecode?: string;
+  /** Full Solidity used at deploy (needed for cross-chain conversion). */
+  source?: string;
   summary?: string;
+  originalDeploymentId?: string;
   deployedAt?: number;
 };
 
@@ -96,8 +99,17 @@ export function parseDeploymentRecord(
   if (typeof value.bytecode === "string" && value.bytecode) {
     record.bytecode = value.bytecode;
   }
+  if (typeof value.source === "string" && value.source.trim()) {
+    record.source = value.source;
+  }
   if (typeof value.summary === "string" && value.summary) {
     record.summary = value.summary;
+  }
+  if (
+    typeof value.originalDeploymentId === "string" &&
+    value.originalDeploymentId
+  ) {
+    record.originalDeploymentId = value.originalDeploymentId;
   }
   if (typeof value.archivedAt === "number") {
     record.archivedAt = value.archivedAt;

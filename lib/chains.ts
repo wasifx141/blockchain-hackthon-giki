@@ -4,7 +4,8 @@
  *
  * Keep this module free of wagmi/RainbowKit imports so API routes stay lean.
  *
- * Phase 2: Avalanche Fuji (primary) + Avalanche C-Chain (risk-gated in UI).
+ * Multi-chain testnets: Avalanche Fuji, Ethereum Sepolia, Base Sepolia.
+ * Avalanche C-Chain remains risk-gated in the UI.
  */
 
 export type SupportedChainExplorer = {
@@ -23,6 +24,8 @@ export type SupportedChain = {
     decimals: number;
   };
   isTestnet: boolean;
+  /** Primary faucet URL for testnets; null for mainnets. */
+  faucetUrl: string | null;
   /** Short warning for mainnet / high-risk networks; null for safe testnets. */
   warning: string | null;
   /** When true, UI must not offer this chain until the user acknowledges risks. */
@@ -31,6 +34,8 @@ export type SupportedChain = {
 
 const FUJI_RPC_DEFAULT = "https://api.avax-test.network/ext/bc/C/rpc";
 const AVALANCHE_RPC_DEFAULT = "https://api.avax.network/ext/bc/C/rpc";
+const SEPOLIA_RPC_DEFAULT = "https://ethereum-sepolia-rpc.publicnode.com";
+const BASE_SEPOLIA_RPC_DEFAULT = "https://sepolia.base.org";
 
 function resolveRpcUrl(
   envValue: string | undefined,
@@ -41,8 +46,8 @@ function resolveRpcUrl(
 }
 
 /**
- * Registry order: Fuji first (default), then mainnet.
- * Keep this list small — unsupported chains must be refused explicitly.
+ * Registry order: Fuji first (default), then other testnets, then mainnet.
+ * Unsupported chains must be refused explicitly.
  */
 export const SUPPORTED_CHAINS: readonly SupportedChain[] = [
   {
@@ -62,6 +67,49 @@ export const SUPPORTED_CHAINS: readonly SupportedChain[] = [
       decimals: 18,
     },
     isTestnet: true,
+    faucetUrl: "https://faucet.avax.network/",
+    warning: null,
+    requiresRiskAcknowledgement: false,
+  },
+  {
+    id: 11_155_111,
+    name: "Ethereum Sepolia",
+    rpcUrl: resolveRpcUrl(
+      process.env.NEXT_PUBLIC_SEPOLIA_RPC_URL,
+      SEPOLIA_RPC_DEFAULT,
+    ),
+    explorer: {
+      name: "Etherscan Sepolia",
+      url: "https://sepolia.etherscan.io",
+    },
+    nativeCurrency: {
+      name: "Sepolia Ether",
+      symbol: "ETH",
+      decimals: 18,
+    },
+    isTestnet: true,
+    faucetUrl: "https://www.alchemy.com/faucets/ethereum-sepolia",
+    warning: null,
+    requiresRiskAcknowledgement: false,
+  },
+  {
+    id: 84_532,
+    name: "Base Sepolia",
+    rpcUrl: resolveRpcUrl(
+      process.env.NEXT_PUBLIC_BASE_SEPOLIA_RPC_URL,
+      BASE_SEPOLIA_RPC_DEFAULT,
+    ),
+    explorer: {
+      name: "BaseScan Sepolia",
+      url: "https://sepolia.basescan.org",
+    },
+    nativeCurrency: {
+      name: "Sepolia Ether",
+      symbol: "ETH",
+      decimals: 18,
+    },
+    isTestnet: true,
+    faucetUrl: "https://www.alchemy.com/faucets/base-sepolia",
     warning: null,
     requiresRiskAcknowledgement: false,
   },
@@ -82,6 +130,7 @@ export const SUPPORTED_CHAINS: readonly SupportedChain[] = [
       decimals: 18,
     },
     isTestnet: false,
+    faucetUrl: null,
     warning:
       "Mainnet uses real AVAX. Deployments and transactions spend real funds and are irreversible.",
     requiresRiskAcknowledgement: true,
@@ -98,6 +147,9 @@ export function getSupportedChain(
   return SUPPORTED_CHAINS.find((chain) => chain.id === chainId);
 }
 
+/** Alias requested by multi-chain conversion APIs / docs. */
+export const getChain = getSupportedChain;
+
 export function isSupportedChain(chainId: number): boolean {
   return getSupportedChain(chainId) !== undefined;
 }
@@ -105,6 +157,19 @@ export function isSupportedChain(chainId: number): boolean {
 /** Primary / default network for ChainPilot. */
 export function getDefaultChain(): SupportedChain {
   return SUPPORTED_CHAINS[0];
+}
+
+/**
+ * Testnets used for cross-chain conversion demos (excludes risk-gated mainnet).
+ */
+export function getConversionTargetChains(
+  excludeChainId?: number,
+): readonly SupportedChain[] {
+  return SUPPORTED_CHAINS.filter(
+    (chain) =>
+      chain.isTestnet &&
+      (excludeChainId === undefined || chain.id !== excludeChainId),
+  );
 }
 
 /**

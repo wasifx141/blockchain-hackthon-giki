@@ -16,22 +16,27 @@ enum DeploymentStatus {
 }
 
 model Deployment {
-  id              String           @id @default(uuid()) @db.Uuid
-  walletAddress   String           @map("wallet_address")
-  contractAddress String           @map("contract_address")
-  contractName    String           @map("contract_name")
-  chainId         Int              @map("chain_id")
-  txHash          String           @map("tx_hash")
-  abi             Json
-  bytecode        String?
-  summary         String?
-  status          DeploymentStatus @default(active)
-  deployedAt      DateTime         @map("deployed_at") @db.Timestamptz(6)
-  archivedAt      DateTime?        @map("archived_at") @db.Timestamptz(6)
-  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                   String           @id @default(uuid()) @db.Uuid
+  walletAddress        String           @map("wallet_address")
+  contractAddress      String           @map("contract_address")
+  contractName         String           @map("contract_name")
+  chainId              Int              @map("chain_id")
+  txHash               String           @map("tx_hash")
+  abi                  Json
+  bytecode             String?
+  /// Full Solidity used at deploy — required for cross-chain conversion.
+  source               String?
+  summary              String?
+  /// Prior deployment this was converted from (same logic, other chain).
+  originalDeploymentId String?          @map("original_deployment_id") @db.Uuid
+  status               DeploymentStatus @default(active)
+  deployedAt           DateTime         @map("deployed_at") @db.Timestamptz(6)
+  archivedAt           DateTime?        @map("archived_at") @db.Timestamptz(6)
+  createdAt            DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@unique([chainId, contractAddress], map: "deployments_chain_contract_uid")
   @@index([walletAddress], map: "deployments_wallet_address_idx")
+  @@index([originalDeploymentId], map: "deployments_original_deployment_idx")
   @@map("deployments")
 }

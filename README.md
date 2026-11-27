@@ -9,11 +9,13 @@ Deploy real, pre-tested smart contracts on Avalanche with **your own wallet**.
 - **Phase 5:** Gated deploy UI — `/chat` → `/deploy` compile → safety gates → wallet deploy → verified success
 - **Phase 6:** Integration pack + `/dashboard` (pause/unpause, archive, re-download pack)
 - **Phase 7:** Neon Postgres + Prisma — deployments persist across sessions/devices via `/api/deployments`
+- **Multi-chain conversion:** Deterministic “Deploy to another chain” (same Solidity → new `chainId`, **no AI rewrite**)
 
 Quality agreement: [`rules.md`](rules.md)  
 AI runtime prompt: [`prompts/contract-generator.md`](prompts/contract-generator.md)  
 AI long-form rules: [`prompts/system-contract-rules.md`](prompts/system-contract-rules.md)  
 Chain registry: [`lib/chains.ts`](lib/chains.ts)  
+Conversion handoff: [`lib/conversion/`](lib/conversion/)  
 Compile pipeline: [`lib/pipeline/`](lib/pipeline/)  
 AI layer: [`lib/ai/`](lib/ai/)  
 Integration packs: [`lib/integration/`](lib/integration/)
@@ -55,6 +57,8 @@ Edit both env files:
 | --- | --- | --- |
 | `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` | Frontend | From [cloud.walletconnect.com](https://cloud.walletconnect.com) |
 | `NEXT_PUBLIC_FUJI_RPC_URL` | Frontend | Defaults to public Fuji RPC |
+| `NEXT_PUBLIC_SEPOLIA_RPC_URL` | Frontend | Defaults to public Sepolia RPC |
+| `NEXT_PUBLIC_BASE_SEPOLIA_RPC_URL` | Frontend | Defaults to public Base Sepolia RPC |
 | `NEXT_PUBLIC_AVALANCHE_RPC_URL` | Frontend | Defaults to public C-Chain RPC |
 | `PRIVATE_KEY` | Foundry only | `0x…` hex. **Never** use `NEXT_PUBLIC_` |
 | `FUJI_RPC_URL` | Foundry | Same public RPC is fine for Fuji deploys |
@@ -85,26 +89,68 @@ Without `DATABASE_URL`, verified deploys fail with `DB_ERROR` (no false success)
 | Network | Chain ID | Notes |
 | --- | --- | --- |
 | Avalanche Fuji Testnet | `43113` | Primary / default |
+| Ethereum Sepolia | `11155111` | First-class testnet |
+| Base Sepolia | `84532` | First-class testnet |
 | Avalanche C-Chain | `43114` | Real AVAX — UI-locked until “I understand the risks” |
 
 Unsupported chains must be refused (UI + AI + compile). Use `POST /api/check-chain`, `lib/chains.ts`, or `POST /api/compile` (rejects before solc).
 
+Registry helpers: `getChain` / `getSupportedChain`, `isSupportedChain`, `getSupportedChains`, `getConversionTargetChains`.
+
 ---
 
-## Get Fuji test AVAX
+## Cross-chain conversion (deterministic, no AI)
 
-Fund the address that owns `PRIVATE_KEY` (gas for deploy):
+ChainPilot can redeploy the **same Solidity** on another first-class testnet. Conversion never calls the model and never rewrites source — only `chainId` changes for `POST /api/compile`.
 
-1. [Avalanche community faucet](https://faucet-community.avax-test.network/)
+| Piece | Behavior |
+| --- | --- |
+| Stored `source` on the Neon deployment | Required; legacy rows without source cannot convert |
+| Dashboard **Deploy to another chain** | Pick target testnet → locked `/deploy` draft |
+| `/deploy` when `conversionLocked` | Name / source / chain inputs locked; pay gas on the target |
+| New row | Saves with `originalDeploymentId` pointing at the source deploy |
+
+Targets come from `getConversionTargetChains` (Fuji, Sepolia, Base Sepolia — excludes the source chain and risk-gated mainnet).
+
+### Test steps (Fuji → Sepolia)
+
+1. Set RPCs + WalletConnect + `DATABASE_URL` in `.env` / `.env.local`; run `npm run db:push`; `npm run dev`.
+2. Fund the wallet with **Fuji AVAX** and **Sepolia ETH** (see faucets below).
+3. `/chat` → generate → `/deploy` on **Fuji** → verified success (Neon row must include `source`).
+4. `/dashboard` → **Deploy to another chain** → select **Ethereum Sepolia** → **Continue to /deploy**.
+5. On `/deploy`: target locked to `11155111`; compile without editing source.
+6. Switch wallet to Sepolia; pass all safety gates; deploy; wait for verified success + pack.
+7. Dashboard shows two rows (Fuji + Sepolia); Sepolia row shows **Converted from** (the Fuji deployment id).
+8. Negative: a row with no stored source shows a disabled control + “Source not stored…”.
+9. Negative: unsupported / same-chain targets are refused by `startCrossChainDeploy` / the registry.
+
+---
+
+## Get testnet funds
+
+Fund the wallet you connect in the UI (and `PRIVATE_KEY` for Foundry Fuji scripts).
+
+### Avalanche Fuji (AVAX)
+
+1. [Avalanche faucet](https://faucet.avax.network/)
 2. [Chainlink Fuji faucet](https://faucets.chain.link/fuji)
 3. [QuickNode Fuji faucet](https://faucet.quicknode.com/avalanche/fuji)
-
-Confirm balance:
 
 ```bash
 source .env
 cast balance $(cast wallet address --private-key "$PRIVATE_KEY") --rpc-url "$FUJI_RPC_URL"
 ```
+
+### Ethereum Sepolia (ETH)
+
+1. [Alchemy Sepolia faucet](https://www.alchemy.com/faucets/ethereum-sepolia)
+2. [Google Cloud Web3 faucet](https://cloud.google.com/application/web3/faucet/ethereum/sepolia)
+3. [QuickNode Sepolia faucet](https://faucet.quicknode.com/ethereum/sepolia)
+
+### Base Sepolia (ETH)
+
+1. [Alchemy Base Sepolia faucet](https://www.alchemy.com/faucets/base-sepolia)
+2. [Base docs faucet list](https://docs.base.org/chain/network-faucets)
 
 ---
 
@@ -260,7 +306,8 @@ Copy each file individually or **Download integration pack** (zip).
 
 - Lists deployments for the connected wallet via `GET /api/deployments`
 - Status: **Active** / **Paused** (live `paused()` + DB `status`) / **Archived** (DB)
-- Actions: Pause / Unpause (owner + correct chain → `PATCH` status), View integration pack, Archive
+- Actions: Pause / Unpause (owner + correct chain → `PATCH` status), View integration pack, Archive, **Deploy to another chain**
+- Conversion requires stored Solidity `source`; opens a locked `/deploy` draft (no AI)
 - **Archive ≠ delete** — sets DB `status=archived`; on-chain contract is unchanged
 - Archive confirm warns if the contract holds native AVAX (“Withdraw funds first”)
 - Toggle **Show archived** to reveal soft-hidden rows
@@ -315,8 +362,9 @@ Open [http://localhost:3000](http://localhost:3000):
 2. `/chat` — describe a contract; when ready, **Compile & Prepare Deployment**
 3. `/deploy` — compile, pass every safety gate, confirm in wallet
 4. Wait for verified success (on-chain checks + Neon save) — copy the integration pack or download the zip
-5. `/dashboard` — pause/unpause, archive, or re-open the pack (works across browsers/devices)
-6. `/` — optional re-check `owner()` matches
+5. `/dashboard` — pause/unpause, archive, re-open the pack, or **Deploy to another chain**
+6. Optional: convert Fuji → Sepolia (same source, new chain) using the steps above
+7. `/` — optional re-check `owner()` matches
 
 ---
 
@@ -342,7 +390,8 @@ curl -s -X POST http://localhost:3000/api/check-chain \
 app/                        Next.js App Router UI + API routes
 app/chat/                   AI chat UI
 app/deploy/                 Gated compile + wallet deploy + verify UI
-app/dashboard/              Owner deployments + pause/archive/packs
+app/dashboard/              Owner deployments + pause/archive/packs/conversion
+lib/conversion/             Deterministic cross-chain deploy draft handoff
 app/api/check-chain/        Supported-chain check for the AI layer
 app/api/compile/            Validate + solc-js → ABI/bytecode
 app/api/chat/               AI contract generation (OpenAI-compatible)
@@ -394,3 +443,6 @@ rules.md
 - [ ] Integration pack copy + zip works from success screen
 - [ ] `/dashboard` lists owner deploys across sessions; pause/unpause works as owner
 - [ ] Archive sets DB archived; Show archived reveals; on-chain contract unchanged
+- [ ] New deploy stores `source`; dashboard **Deploy to another chain** → locked `/deploy`
+- [ ] Fuji → Sepolia conversion: compile + gated deploy; row has `originalDeploymentId`
+- [ ] Missing source blocks conversion with a clear message (no AI rewrite path)

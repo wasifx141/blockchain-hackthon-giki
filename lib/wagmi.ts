@@ -5,7 +5,12 @@
 import { getDefaultConfig } from "@rainbow-me/rainbowkit";
 import { type Chain } from "viem";
 import { http } from "wagmi";
-import { avalanche, avalancheFuji } from "wagmi/chains";
+import {
+  avalanche,
+  avalancheFuji,
+  baseSepolia,
+  sepolia,
+} from "wagmi/chains";
 
 import {
   getSupportedChains,
@@ -22,16 +27,18 @@ if (!walletConnectProjectId && process.env.NODE_ENV === "development") {
   );
 }
 
+const WAGMI_BASE_BY_ID: Partial<Record<number, Chain>> = {
+  [avalancheFuji.id]: avalancheFuji,
+  [avalanche.id]: avalanche,
+  [sepolia.id]: sepolia,
+  [baseSepolia.id]: baseSepolia,
+};
+
 /**
  * Map a registry entry to a wagmi/viem Chain, overlaying our RPC + explorer.
  */
 function toWagmiChain(entry: SupportedChain): Chain {
-  const base =
-    entry.id === avalancheFuji.id
-      ? avalancheFuji
-      : entry.id === avalanche.id
-        ? avalanche
-        : undefined;
+  const base = WAGMI_BASE_BY_ID[entry.id];
 
   if (base) {
     return {

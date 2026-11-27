@@ -86,10 +86,20 @@ export async function POST(request: Request) {
   }
 
   try {
+    console.info("[POST /api/compile]", {
+      contractName,
+      chainId,
+      sourceLength: typeof source === "string" ? source.length : 0,
+    });
     const result = runCompilePipeline({
       source,
       contractName,
       chainId,
+    });
+    console.info("[POST /api/compile] ok", {
+      contractName: result.contractName,
+      chainId: result.chainId,
+      bytecodeLength: result.bytecode?.length ?? 0,
     });
     return NextResponse.json(result, { status: 200 });
   } catch (error) {

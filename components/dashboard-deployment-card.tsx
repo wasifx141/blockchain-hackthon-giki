@@ -23,6 +23,7 @@ import {
   useWriteContract,
 } from "wagmi";
 
+import { DeployToOtherChain } from "@/components/deploy-to-other-chain";
 import { IntegrationPackPanel } from "@/components/integration-pack-panel";
 import { patchDeploymentApi } from "@/lib/client/deployments-api";
 import { formatRelativeTime } from "@/lib/client/format-relative-time";
@@ -339,6 +340,16 @@ export function DashboardDeploymentCard({
             </span>
           </dd>
         </div>
+        {record.originalDeploymentId ? (
+          <div>
+            <dt className="inline text-xs font-medium uppercase tracking-wide text-zinc-500">
+              Converted from{" "}
+            </dt>
+            <dd className="inline break-all font-mono text-xs text-zinc-600 dark:text-zinc-400">
+              {record.originalDeploymentId}
+            </dd>
+          </div>
+        ) : null}
       </dl>
 
       {!archived && ownerLoading ? (
@@ -429,6 +440,8 @@ export function DashboardDeploymentCard({
           </button>
         )}
       </div>
+
+      {!archived ? <DeployToOtherChain record={record} /> : null}
 
       {writeHash ? (
         <p className="break-all font-mono text-[11px] text-zinc-500">

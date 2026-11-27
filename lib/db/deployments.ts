@@ -15,6 +15,8 @@ import { DeploymentsApiError } from "@/lib/db/errors";
 
 const ADDRESS_RE = /^0x[a-fA-F0-9]{40}$/;
 const TX_HASH_RE = /^0x[a-fA-F0-9]{64}$/;
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export function normalizeAddress(value: string, field: string): string {
   const trimmed = value.trim();
@@ -50,7 +52,11 @@ export type CreateDeploymentInput = {
   txHash: string;
   abi: Abi;
   bytecode?: string;
+  /** Full Solidity used at deploy (needed for cross-chain conversion). */
+  source?: string;
   summary?: string;
+  /** Prior deployment id when this deploy is a cross-chain conversion. */
+  originalDeploymentId?: string;
   /** Epoch ms or ISO string; defaults to now. */
   deployedAt?: number | string;
 };
@@ -131,6 +137,14 @@ export async function createDeployment(
 
   const txHash = normalizeTxHash(input.txHash);
   const deployedAt = toDeployedAt(input.deployedAt);
+  const source =
+    typeof input.source === "string" && input.source.trim()
+      ? input.source
+      : undefined;
+  const originalDeploymentId = normalizeOptionalUuid(
+    input.originalDeploymentId,
+    "originalDeploymentId",
+  );
 
   const data: Prisma.DeploymentCreateInput = {
     walletAddress,
@@ -146,8 +160,14 @@ export async function createDeployment(
   if (typeof input.bytecode === "string" && input.bytecode.trim()) {
     data.bytecode = input.bytecode.trim();
   }
+  if (source) {
+    data.source = source;
+  }
   if (typeof input.summary === "string" && input.summary.trim()) {
     data.summary = input.summary.trim();
+  }
+  if (originalDeploymentId) {
+    data.originalDeploymentId = originalDeploymentId;
   }
 
   const db = getDb();
@@ -180,6 +200,21 @@ export async function createDeployment(
       existing.txHash === txHash ||
       existing.walletAddress === walletAddress
     ) {
+      // Backfill source / lineage on older rows when re-saving the same deploy.
+      const patch: Prisma.DeploymentUpdateInput = {};
+      if (source && !existing.source?.trim()) {
+        patch.source = source;
+      }
+      if (originalDeploymentId && !existing.originalDeploymentId) {
+        patch.originalDeploymentId = originalDeploymentId;
+      }
+      if (Object.keys(patch).length > 0) {
+        const updated = await db.deployment.update({
+          where: { id: existing.id },
+          data: patch,
+        });
+        return rowToRecord(updated);
+      }
       return rowToRecord(existing);
     }
 
@@ -189,6 +224,28 @@ export async function createDeployment(
       409,
     );
   }
+}
+
+function normalizeOptionalUuid(
+  value: string | undefined,
+  field: string,
+): string | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+  if (!UUID_RE.test(trimmed)) {
+    throw new DeploymentsApiError(
+      "INVALID_BODY",
+      `Invalid ${field}: expected a UUID.`,
+      400,
+      { field },
+    );
+  }
+  return trimmed.toLowerCase();
 }
 
 function isUniqueViolation(error: unknown): boolean {

@@ -24,4 +24,5 @@ npm run db:push
 
 - Server-only: import `@/lib/db` / `@/lib/db/deployments` from API routes, never from client components.
 - Schema: `prisma/schema.prisma` → table `deployments`.
+- Columns include optional `source` (Solidity for cross-chain conversion) and `originalDeploymentId` (lineage).
 - Generated client lives in `lib/generated/prisma` (created by `prisma generate`).

@@ -22,10 +22,17 @@ export type DeploymentRecord = {
   contractName: string;
   abi: Abi;
   bytecode?: string;
+  /**
+   * Full Solidity source used at deploy time.
+   * Required for “Deploy to another chain”; may be missing on legacy rows.
+   */
+  source?: string;
   summary?: string;
   /** Owner wallet that deployed / verified. */
   ownerAddress: string;
   status: DeploymentStatus;
+  /** Prior deployment this was converted from (same logic, other chain). */
+  originalDeploymentId?: string;
   /** Epoch ms of on-chain deploy time. */
   timestamp: number;
   archivedAt?: number;
@@ -42,4 +49,11 @@ export function isDeploymentStatus(value: unknown): value is DeploymentStatus {
     typeof value === "string" &&
     (DEPLOYMENT_STATUSES as readonly string[]).includes(value)
   );
+}
+
+/** True when this row can be recompiled for another chain. */
+export function hasConvertibleSource(
+  record: Pick<DeploymentRecord, "source">,
+): boolean {
+  return Boolean(record.source?.trim());
 }
