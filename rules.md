@@ -25,28 +25,33 @@ Quality is the requirement. Speed is not an excuse for broken or shallow work.
 
 ## Phase boundaries
 
-- Phase 1 proves the stack with one concrete, hand-written `SimpleVault` deployed manually via Foundry to Avalanche Fuji.
+- Phase 1 proved the stack with hand-written `SimpleVault` deployed via Foundry to Avalanche Fuji.
+- Phase 2 adds a supported-chain registry (Fuji + Avalanche mainnet with UI risk gating) and AI-ready prompt rules.
 - Later phases may use an AI agent (API key) to generate Solidity from user requirements.
 - We are **not** locking the product into a handful of fixed contract templates. Quality and deployability are enforced by a strong system prompt and a compile/deploy pipeline, not by forcing every contract into hard-coded molds.
 
 ---
 
-## AI-generated Solidity constraints (binding for later phases)
+## AI-generated Solidity constraints
 
-Generated contracts must follow these rules so the server pipeline can compile and deploy them safely. Phase 1’s `SimpleVault` must already obey the same spirit so the project stays consistent.
+**Canonical prompt text:** [`prompts/system-contract-rules.md`](prompts/system-contract-rules.md)
 
-1. **Inherit** OpenZeppelin `Ownable`, `Pausable`, and `ReentrancyGuard`.
-2. **Pause semantics**: `pause()` may only block new deposits / contributions. `withdraw()` and any refund / claim functions must remain callable while paused so funds can never be trapped.
-3. **Forbidden patterns**: no `selfdestruct`, no `delegatecall`, no arbitrary external calls unless clearly necessary and guarded.
-4. **Ownership**: the constructor must set the deployer (`msg.sender`) as owner.
-5. **Value movement**: all public / external functions that move value must use `nonReentrant`, and deposit-like functions must use `whenNotPaused` where relevant.
-6. **Toolchain**: Solidity `^0.8.20` or higher; use only OpenZeppelin contracts already available in the project.
-7. **Shape**: keep the contract single-file and relatively small so compilation (including solc-js later) stays reliable.
-8. **Output**: valid Solidity that compiles with the project’s existing OpenZeppelin imports / remappings.
+Keep that file authoritative for the future AI system prompt. Summary (must stay in sync):
+
+1. Inherit OpenZeppelin `Ownable`, `Pausable`, and `ReentrancyGuard`.
+2. `pause()` only blocks new deposits / contributions; withdraw / refund / claim stay available.
+3. No `selfdestruct`, no `delegatecall`, no unguarded arbitrary external calls.
+4. Constructor sets deployer (`msg.sender`) as owner.
+5. Value-moving functions: `nonReentrant`; deposit-like: `whenNotPaused`.
+6. Solidity `^0.8.20+`; OpenZeppelin imports already in the project; single-file; EVM-portable.
+7. Unsupported chains must be refused with the supported list (see `lib/chains.ts` and `POST /api/check-chain`).
+
+`SimpleVault` is the reference implementation that already follows these rules.
 
 ---
 
 ## Network defaults
 
-- Primary test target: **Avalanche Fuji** (chain ID `43113`).
-- Do not target mainnet unless a later phase explicitly requires it.
+- Supported chains live in [`lib/chains.ts`](lib/chains.ts) — single source of truth.
+- Primary / default: **Avalanche Fuji** (chain ID `43113`).
+- **Avalanche C-Chain** (chain ID `43114`) is supported but locked in the UI behind an explicit risk acknowledgment; do not treat mainnet as the default path.

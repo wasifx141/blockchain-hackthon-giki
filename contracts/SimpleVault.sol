@@ -7,8 +7,13 @@ import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol
 
 /**
  * @title SimpleVault
- * @notice Native AVAX vault for ChainPilot Phase 1.
- * @dev Obeys the project AI-generation constraints in rules.md:
+ * @notice Native-gas vault reference implementation for ChainPilot.
+ * @dev Intended networks (see lib/chains.ts):
+ *      - Avalanche Fuji Testnet (43113) — primary / default
+ *      - Avalanche C-Chain (43114) — when the user acknowledges mainnet risk
+ *
+ *      EVM-portable: uses msg.value / call{value:} only — no Avalanche-specific
+ *      opcodes or precompiles. Follows prompts/system-contract-rules.md:
  *      - Ownable + Pausable + ReentrancyGuard
  *      - pause() blocks new deposits only; withdraw/refund always work
  *      - Constructor sets deployer (msg.sender) as owner

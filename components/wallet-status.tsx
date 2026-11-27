@@ -1,11 +1,11 @@
 "use client";
 
 /**
- * Shows the connected address and active chain for Phase 1 debugging.
+ * Shows the connected address and active chain for debugging.
  */
 import { useAccount, useChainId } from "wagmi";
 
-import { avalancheFuji } from "@/lib/wagmi";
+import { getSupportedChain, isSupportedChain } from "@/lib/chains";
 
 export function WalletStatus() {
   const { address, isConnected, status } = useAccount();
@@ -24,10 +24,12 @@ export function WalletStatus() {
     );
   }
 
-  const chainLabel =
-    chainId === avalancheFuji.id
-      ? "Avalanche Fuji"
-      : `Chain ${chainId} (not Fuji)`;
+  const supported = getSupportedChain(chainId);
+  const chainLabel = supported
+    ? supported.name
+    : isSupportedChain(chainId)
+      ? `Chain ${chainId}`
+      : `Chain ${chainId} (unsupported)`;
 
   return (
     <dl className="grid gap-2 text-sm">

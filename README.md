@@ -1,8 +1,13 @@
 # ChainPilot
 
-Deploy real, pre-tested smart contracts on **Avalanche Fuji** (chain ID `43113`) with **your own wallet**. Phase 1 proves the stack: Next.js + RainbowKit/wagmi + Foundry `SimpleVault`.
+Deploy real, pre-tested smart contracts on Avalanche with **your own wallet**.
 
-Quality rules and future AI Solidity constraints live in [`rules.md`](rules.md).
+- **Phase 1:** Next.js + RainbowKit/wagmi + Foundry `SimpleVault` on Fuji
+- **Phase 2:** Supported-chain registry (Fuji + Avalanche mainnet with risk gating), AI-ready contract rules, `POST /api/check-chain`
+
+Quality agreement: [`rules.md`](rules.md)  
+AI Solidity system-prompt rules: [`prompts/system-contract-rules.md`](prompts/system-contract-rules.md)  
+Chain registry: [`lib/chains.ts`](lib/chains.ts)
 
 ---
 
@@ -41,9 +46,21 @@ Edit both env files:
 | --- | --- | --- |
 | `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` | Frontend | From [cloud.walletconnect.com](https://cloud.walletconnect.com) |
 | `NEXT_PUBLIC_FUJI_RPC_URL` | Frontend | Defaults to public Fuji RPC |
+| `NEXT_PUBLIC_AVALANCHE_RPC_URL` | Frontend | Defaults to public C-Chain RPC |
 | `PRIVATE_KEY` | Foundry only | `0x…` hex. **Never** use `NEXT_PUBLIC_` |
-| `FUJI_RPC_URL` | Foundry | Same public RPC is fine for Phase 1 |
+| `FUJI_RPC_URL` | Foundry | Same public RPC is fine for Fuji deploys |
 | `SNOWTRACE_API_KEY` | Verify | Placeholder `verify` often works on Fuji |
+
+---
+
+## Supported chains
+
+| Network | Chain ID | Notes |
+| --- | --- | --- |
+| Avalanche Fuji Testnet | `43113` | Primary / default |
+| Avalanche C-Chain | `43114` | Real AVAX — UI-locked until “I understand the risks” |
+
+Unsupported chains must be refused (UI + future AI). Use `POST /api/check-chain` or `lib/chains.ts`.
 
 ---
 
@@ -77,7 +94,7 @@ Expect all `SimpleVault` tests to pass.
 
 ## Deploy SimpleVault to Fuji
 
-Full notes: [`docs/fuji-deploy.md`](docs/fuji-deploy.md).
+Full notes: [`docs/fuji-deploy.md`](docs/fuji-deploy.md). Mainnet deploy is intentionally not the default documented path.
 
 ```bash
 export PATH="$PATH:$HOME/.foundry/bin"
@@ -98,8 +115,6 @@ Copy the logged **SimpleVault deployed at:** address.
 
 Explorer: [https://testnet.snowtrace.io](https://testnet.snowtrace.io)
 
-If `--verify` fails, retry with `forge verify-contract` (see `docs/fuji-deploy.md`) or use the [Snowtrace verify UI](https://testnet.snowtrace.io/verifycontract).
-
 ### Confirm `owner()` via cast
 
 ```bash
@@ -119,23 +134,58 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000):
 
-1. Connect your wallet (same account as `PRIVATE_KEY`)
-2. Click **Switch to Fuji** if needed
+1. Connect your wallet (same account as `PRIVATE_KEY` for deploy proof)
+2. Stay on Fuji by default; enable the mainnet risk checkbox only if you need C-Chain
 3. Paste the deployed contract address
 4. Confirm `owner()` matches your connected address
 
 ---
 
-## Project layout (Phase 1)
+## `POST /api/check-chain`
+
+Used later by the AI layer to validate deploy targets.
+
+```bash
+curl -s -X POST http://localhost:3000/api/check-chain \
+  -H 'content-type: application/json' \
+  -d '{"chainId":43113}'
+
+curl -s -X POST http://localhost:3000/api/check-chain \
+  -H 'content-type: application/json' \
+  -d '{"chainId":43114}'
+
+curl -s -X POST http://localhost:3000/api/check-chain \
+  -H 'content-type: application/json' \
+  -d '{"chainId":1}'
+```
+
+Response shape:
+
+```json
+{
+  "supported": true,
+  "message": "…",
+  "supportedChains": [
+    { "id": 43113, "name": "…", "isTestnet": true, "warning": null }
+  ]
+}
+```
+
+---
+
+## Project layout
 
 ```text
-app/                     Next.js App Router UI
-components/              Providers, Switch-to-Fuji, OwnerChecker
-lib/wagmi.ts             Fuji-only RainbowKit/wagmi config
-lib/abis/                Minimal ABIs for reads
-contracts/SimpleVault.sol
+app/                        Next.js App Router UI + API routes
+app/api/check-chain/        Supported-chain check for the AI layer
+components/                 Providers, NetworkSwitcher, OwnerChecker
+lib/chains.ts               Supported-chain registry (source of truth)
+lib/wagmi.ts                RainbowKit/wagmi config from registry
+lib/abis/                   Minimal ABIs for reads
+contracts/SimpleVault.sol   Reference vault (EVM-portable)
 test/SimpleVault.t.sol
 script/DeploySimpleVault.s.sol
+prompts/system-contract-rules.md
 docs/fuji-deploy.md
 rules.md
 .env.example
@@ -143,10 +193,12 @@ rules.md
 
 ---
 
-## Phase 1 checklist
+## Checklist
 
 - [ ] `forge test` green
 - [ ] Fuji AVAX in deployer wallet
 - [ ] Contract deployed; address on Snowtrace Fuji
 - [ ] `cast call … owner()` equals deployer
-- [ ] UI: connected on Fuji; owner check shows **Match**
+- [ ] UI: connected on a supported chain; owner check shows **Match**
+- [ ] Mainnet switcher hidden until risk acknowledgment
+- [ ] `POST /api/check-chain` refuses unsupported IDs and lists supported chains

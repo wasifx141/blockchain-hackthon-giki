@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * Paste a deployed SimpleVault address and read owner() on Fuji.
- * Compares the result to the connected wallet address.
+ * Paste a deployed SimpleVault address and read owner() on the active
+ * supported chain. Compares the result to the connected wallet address.
  */
 import { useMemo, useState } from "react";
 import {
@@ -14,7 +14,11 @@ import {
 import { useAccount, useChainId, useReadContract } from "wagmi";
 
 import { simpleVaultAbi } from "@/lib/abis/simple-vault";
-import { avalancheFuji } from "@/lib/wagmi";
+import {
+  formatSupportedChainsList,
+  getSupportedChain,
+  isSupportedChain,
+} from "@/lib/chains";
 
 function normalizeAddressInput(raw: string): Address | null {
   const trimmed = raw.trim();
@@ -34,8 +38,9 @@ export function OwnerChecker() {
     [input],
   );
 
-  const onFuji = isConnected && chainId === avalancheFuji.id;
-  const canQuery = Boolean(contractAddress) && onFuji;
+  const currentChain = getSupportedChain(chainId);
+  const onSupportedChain = isConnected && isSupportedChain(chainId);
+  const canQuery = Boolean(contractAddress) && onSupportedChain;
 
   const {
     data: onChainOwner,
@@ -47,7 +52,7 @@ export function OwnerChecker() {
     address: contractAddress ?? undefined,
     abi: simpleVaultAbi,
     functionName: "owner",
-    chainId: avalancheFuji.id,
+    chainId: onSupportedChain ? chainId : undefined,
     query: {
       enabled: canQuery,
       retry: false,
@@ -68,7 +73,8 @@ export function OwnerChecker() {
         <code className="rounded bg-zinc-200/70 px-1 font-mono text-xs dark:bg-zinc-800">
           owner()
         </code>{" "}
-        on Fuji and compare it to your connected wallet.
+        on your current supported network and compare it to your connected
+        wallet.
       </p>
 
       <label className="flex flex-col gap-1.5 text-sm">
@@ -94,13 +100,15 @@ export function OwnerChecker() {
 
       {!isConnected && (
         <p className="text-sm text-zinc-600 dark:text-zinc-400">
-          Connect a wallet to compare against <code className="font-mono text-xs">owner()</code>.
+          Connect a wallet to compare against{" "}
+          <code className="font-mono text-xs">owner()</code>.
         </p>
       )}
 
-      {isConnected && !onFuji && (
+      {isConnected && !onSupportedChain && (
         <p className="text-sm text-amber-800 dark:text-amber-200">
-          Switch to Avalanche Fuji before reading the contract.
+          Switch to a supported ChainPilot network before reading the contract.
+          Supported: {formatSupportedChainsList()}.
         </p>
       )}
 
@@ -109,6 +117,7 @@ export function OwnerChecker() {
           <div className="flex items-center justify-between gap-3">
             <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
               On-chain owner()
+              {currentChain ? ` · ${currentChain.name}` : null}
             </p>
             <button
               type="button"
@@ -121,13 +130,15 @@ export function OwnerChecker() {
           </div>
 
           {isFetching && !onChainOwner && (
-            <p className="font-mono text-sm text-zinc-500">Reading Fuji…</p>
+            <p className="font-mono text-sm text-zinc-500">
+              Reading {currentChain?.name ?? "chain"}…
+            </p>
           )}
 
           {isError && (
             <p className="text-sm text-red-600 dark:text-red-400" role="alert">
-              Could not read owner(). Is this a SimpleVault (or Ownable) contract
-              on Fuji?
+              Could not read owner(). Is this a SimpleVault (or Ownable)
+              contract on {currentChain?.name ?? "this chain"}?
               {error?.message ? ` (${error.message})` : null}
             </p>
           )}

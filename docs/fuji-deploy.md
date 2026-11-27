@@ -1,6 +1,8 @@
 # Deploy SimpleVault to Avalanche Fuji
 
-Phase 1 uses **your** wallet key locally. Never commit `.env` or paste a private key into chat.
+Phase 1 / default path uses **your** wallet key locally on **Fuji**. Never commit `.env` or paste a private key into chat.
+
+Avalanche C-Chain mainnet is a supported registry entry but is **not** the default deploy path — do not treat mainnet deploy as routine documentation here.
 
 ## Prerequisites
 
