@@ -1,11 +1,13 @@
 /**
  * OpenAI-compatible Chat Completions client.
- * Works with OpenAI, Groq, Together, Ollama (`/v1`), etc.
+ * Works with OpenAI, Groq, Together, Ollama (`/v1`), Gemini OpenAI compat, etc.
  *
  * Env:
- *   AI_BASE_URL  default http://127.0.0.1:11434/v1  (Ollama)
- *   AI_API_KEY   default ollama
- *   AI_MODEL     default llama3.2
+ *   AI_BASE_URL      OpenAI-compatible base URL
+ *   AI_API_KEY       Bearer token (or use OPENAI_API_KEY / GEMINI_API_KEY)
+ *   AI_MODEL         model id
+ *   OPENAI_API_KEY   when set, prefers OpenAI (api.openai.com)
+ *   GEMINI_API_KEY   when set (and no OpenAI key), uses Gemini OpenAI-compat
  */
 
 import type { ProviderMessage } from "@/lib/ai/types";
@@ -16,6 +18,17 @@ export const AI_CLIENT_DEFAULTS = {
   model: "llama3.2",
   timeoutMs: 120_000,
   temperature: 0.2,
+} as const;
+
+export const OPENAI_COMPAT = {
+  baseUrl: "https://api.openai.com/v1",
+  model: "gpt-4o-mini",
+} as const;
+
+/** Gemini OpenAI-compatible Chat Completions endpoint. */
+export const GEMINI_OPENAI_COMPAT = {
+  baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+  model: "gemini-3-flash-preview",
 } as const;
 
 export type AiClientConfig = {
@@ -69,23 +82,46 @@ function trimTrailingSlash(url: string): string {
   return url.replace(/\/+$/, "");
 }
 
+function envOrUndefined(value: string | undefined): string | undefined {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : undefined;
+}
+
 /**
  * Resolve client config from environment (with Phase 4 defaults).
+ * Priority: explicit AI_* → OPENAI_API_KEY → GEMINI_API_KEY → Ollama defaults.
  */
 export function getAiClientConfig(
   overrides: Partial<AiClientConfig> = {},
 ): AiClientConfig {
+  const openaiKey = envOrUndefined(process.env.OPENAI_API_KEY);
+  const geminiKey = envOrUndefined(process.env.GEMINI_API_KEY);
+  const envBaseUrl = envOrUndefined(process.env.AI_BASE_URL);
+  const envApiKey = envOrUndefined(process.env.AI_API_KEY);
+  const envModel = envOrUndefined(process.env.AI_MODEL);
+
+  // OPENAI_API_KEY present → force OpenAI. Else GEMINI_API_KEY → Gemini.
+  // Explicit AI_* still wins for base/model when not auto-routing.
+  const useOpenAI = Boolean(openaiKey);
+  const useGemini = !useOpenAI && Boolean(geminiKey);
+
   const baseUrl =
     overrides.baseUrl ??
-    process.env.AI_BASE_URL?.trim() ??
+    (useOpenAI ? OPENAI_COMPAT.baseUrl : undefined) ??
+    (useGemini && !envBaseUrl ? GEMINI_OPENAI_COMPAT.baseUrl : undefined) ??
+    envBaseUrl ??
     AI_CLIENT_DEFAULTS.baseUrl;
   const apiKey =
     overrides.apiKey ??
-    process.env.AI_API_KEY?.trim() ??
+    envApiKey ??
+    (useOpenAI ? openaiKey : undefined) ??
+    (useGemini ? geminiKey : undefined) ??
     AI_CLIENT_DEFAULTS.apiKey;
   const model =
     overrides.model ??
-    process.env.AI_MODEL?.trim() ??
+    (useOpenAI ? OPENAI_COMPAT.model : undefined) ??
+    (useGemini && !envModel ? GEMINI_OPENAI_COMPAT.model : undefined) ??
+    envModel ??
     AI_CLIENT_DEFAULTS.model;
   const timeoutMs =
     overrides.timeoutMs ??
@@ -95,7 +131,7 @@ export function getAiClientConfig(
 
   return {
     baseUrl: trimTrailingSlash(baseUrl),
-    apiKey,
+    apiKey: apiKey!,
     model,
     timeoutMs,
   };

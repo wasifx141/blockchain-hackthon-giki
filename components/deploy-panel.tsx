@@ -126,6 +126,8 @@ export function DeployPanel() {
   const compileAbortRef = useRef<AbortController | null>(null);
   const simulateGenRef = useRef(0);
   const verifyGenRef = useRef(0);
+  /** Prevents remount / Strict Mode from re-saving the same confirmed tx. */
+  const handledTxHashRef = useRef<string | null>(null);
 
   const {
     data: receipt,
@@ -359,6 +361,7 @@ export function DeployPanel() {
     setImmutableAck(false);
     setVerifiedRecord(null);
     setVerifiedOwner(null);
+    handledTxHashRef.current = null;
     setFlowError(null);
     resetDeploy();
     setStep("draft");
@@ -422,8 +425,14 @@ export function DeployPanel() {
 
   // Post-deploy: receipt → getCode → owner() → POST /api/deployments.
   // Success UI only after the DB write succeeds.
+  // Wagmi keeps the last confirmed tx across /deploy remounts (e.g. visit
+  // /chat then return). Guard + resetDeploy + idempotent API prevent a false
+  // DB_ERROR from re-POSTing the same contract.
   useEffect(() => {
     if (!isConfirmed || !receipt || !deployTxHash) {
+      return;
+    }
+    if (handledTxHashRef.current === deployTxHash.toLowerCase()) {
       return;
     }
     if (!artifacts || !artifactsCurrent || !address) {
@@ -496,9 +505,13 @@ export function DeployPanel() {
         return;
       }
 
+      handledTxHashRef.current = deployTxHash.toLowerCase();
       setVerifiedRecord(saved.deployment);
       setVerifiedOwner(result.owner);
       setStep("success");
+      // Clear wagmi deploy hash so leaving /deploy and returning does not
+      // re-trigger verify + POST for the same receipt.
+      resetDeploy();
     })();
   }, [
     isConfirmed,
@@ -509,6 +522,7 @@ export function DeployPanel() {
     address,
     publicClient,
     draft?.summary,
+    resetDeploy,
   ]);
   const handleCompile = useCallback(async () => {
     compileAbortRef.current?.abort();
@@ -644,6 +658,9 @@ export function DeployPanel() {
     }
 
     setFlowError(null);
+    handledTxHashRef.current = null;
+    setVerifiedRecord(null);
+    setVerifiedOwner(null);
     setStep("deploying");
 
     deployContract({

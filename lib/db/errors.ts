@@ -68,7 +68,7 @@ export function toDeploymentsErrorResponse(error: unknown): NextResponse {
   }
 
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
-    if (error.code === "P2002") {
+    if (error.code === "P2002" || error.code === "23505") {
       return jsonError(
         new DeploymentsApiError(
           "CONFLICT",
@@ -88,6 +88,25 @@ export function toDeploymentsErrorResponse(error: unknown): NextResponse {
         ),
       );
     }
+  }
+
+  // Neon HTTP adapter sometimes exposes raw Postgres codes.
+  const pgCode =
+    typeof error === "object" &&
+    error &&
+    "code" in error &&
+    typeof (error as { code: unknown }).code === "string"
+      ? (error as { code: string }).code
+      : undefined;
+  if (pgCode === "23505") {
+    return jsonError(
+      new DeploymentsApiError(
+        "CONFLICT",
+        "A deployment with this chainId and contractAddress already exists.",
+        409,
+        { prismaCode: pgCode },
+      ),
+    );
   }
 
   console.error("[deployments-api]", error);

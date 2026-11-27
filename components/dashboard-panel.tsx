@@ -37,26 +37,40 @@ export function DashboardPanel() {
     setError(null);
 
     void (async () => {
-      // Always include archived so we can show the archived count + filter.
-      const result = await fetchDeployments(
-        { walletAddress: address, includeArchived: true },
-        { signal: controller.signal },
-      );
+      try {
+        // Always include archived so we can show the archived count + filter.
+        const result = await fetchDeployments(
+          { walletAddress: address, includeArchived: true },
+          { signal: controller.signal },
+        );
 
-      if (controller.signal.aborted) {
-        return;
-      }
+        if (controller.signal.aborted) {
+          return;
+        }
 
-      if (!result.success) {
-        setDeployments([]);
-        setError(result.message);
+        if (!result.success) {
+          setDeployments([]);
+          setError(result.message);
+          setLoading(false);
+          return;
+        }
+
+        setDeployments(result.deployments);
+        setError(null);
         setLoading(false);
-        return;
+      } catch (error) {
+        if (controller.signal.aborted) {
+          return;
+        }
+        if (error instanceof DOMException && error.name === "AbortError") {
+          return;
+        }
+        setDeployments([]);
+        setError(
+          error instanceof Error ? error.message : "Failed to load deployments.",
+        );
+        setLoading(false);
       }
-
-      setDeployments(result.deployments);
-      setError(null);
-      setLoading(false);
     })();
 
     return () => {

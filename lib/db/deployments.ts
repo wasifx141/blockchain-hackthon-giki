@@ -151,8 +151,57 @@ export async function createDeployment(
   }
 
   const db = getDb();
-  const row = await db.deployment.create({ data });
-  return rowToRecord(row);
+
+  try {
+    const row = await db.deployment.create({ data });
+    return rowToRecord(row);
+  } catch (error) {
+    // Neon adapter may surface unique violations as Postgres 23505 (not P2002).
+    if (!isUniqueViolation(error)) {
+      throw error;
+    }
+
+    // Idempotent save: returning to /deploy remounts with the same confirmed
+    // wagmi tx and would otherwise POST a duplicate.
+    const existing = await db.deployment.findUnique({
+      where: {
+        chainId_contractAddress: {
+          chainId: input.chainId,
+          contractAddress,
+        },
+      },
+    });
+
+    if (!existing) {
+      throw error;
+    }
+
+    if (
+      existing.txHash === txHash ||
+      existing.walletAddress === walletAddress
+    ) {
+      return rowToRecord(existing);
+    }
+
+    throw new DeploymentsApiError(
+      "CONFLICT",
+      "A different deployment already exists for this chainId and contractAddress.",
+      409,
+    );
+  }
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  if (!error || typeof error !== "object") {
+    return false;
+  }
+  const err = error as { code?: string; meta?: unknown };
+  if (err.code === "P2002" || err.code === "23505") {
+    return true;
+  }
+  // Some drivers nest the pg code.
+  const cause = (error as { cause?: { code?: string } }).cause;
+  return cause?.code === "23505";
 }
 
 export async function listDeployments(
