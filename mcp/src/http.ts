@@ -6,10 +6,11 @@
  * publicly routed at /mcp. Locally, `npm run mcp:http` listens on
  * PORT (or MCP_HTTP_PORT, default 8787).
  *
- * Stateless mode (no session id): each request gets a fresh transport.
- * Cursor opens GET /mcp as a standalone SSE after initialize; without a
- * real stream it never finishes tool discovery (0 tools in the UI).
- * POST uses JSON responses so tools/list is easy for clients to parse.
+ * Stateless mode: each POST gets a fresh transport (no session id).
+ * Cursor opens GET /mcp after initialize. Holding a long-lived SSE here
+ * on serverless can stall tool discovery (connected, 0 tools). Return 405
+ * instead — the Streamable HTTP client treats that as “no standalone SSE”
+ * and continues to tools/list. Express’s bare 404 is fatal to Cursor.
  *
  * AVACORE_BASE_URL is injected by the Vercel service binding (mcp → app).
  * Do not set that variable in the Vercel dashboard for the mcp service.
@@ -29,12 +30,13 @@ function apiKeyFromHeader(header: string | undefined): string | undefined {
   return bearer?.[1] ?? header.trim();
 }
 
-function createTransport() {
-  return new StreamableHTTPServerTransport({
-    // Stateless: Cursor (and Vercel) cannot pin POSTs to a sticky session.
-    sessionIdGenerator: undefined,
-    // Plain JSON for request/response POSTs (initialize, tools/list, tools/call).
-    enableJsonResponse: true,
+/** Spec-friendly rejection when standalone SSE / session delete are unsupported. */
+function methodNotAllowed(res: Response) {
+  res.setHeader("Allow", "POST");
+  res.status(405).json({
+    jsonrpc: "2.0",
+    error: { code: -32000, message: "Method not allowed." },
+    id: null,
   });
 }
 
@@ -46,17 +48,31 @@ function clientFromRequest(req: Request) {
   });
 }
 
-async function handleMcp(
-  req: Request,
-  res: Response,
-  route: string,
-  parsedBody?: unknown,
-): Promise<void> {
+const isVercel = Boolean(process.env.VERCEL);
+/** Prefer Vercel's PORT; fall back to MCP_HTTP_PORT for local `npm run mcp:http`. */
+const port = Number(process.env.PORT ?? process.env.MCP_HTTP_PORT ?? "8787");
+/** Localhost for standalone listen; 0.0.0.0 on Vercel (no DNS-rebinding Host check). */
+const host = isVercel ? "0.0.0.0" : "127.0.0.1";
+const app = createMcpExpressApp({ host });
+
+app.get("/mcp", (_req: Request, res: Response) => {
+  methodNotAllowed(res);
+});
+
+app.delete("/mcp", (_req: Request, res: Response) => {
+  methodNotAllowed(res);
+});
+
+app.post("/mcp", async (req: Request, res: Response) => {
   const server = createAvacoreServer(clientFromRequest(req));
-  const transport = createTransport();
   try {
+    // SSE responses (not enableJsonResponse) — Cursor’s bundled client
+    // discovers tools reliably with text/event-stream POST bodies.
+    const transport = new StreamableHTTPServerTransport({
+      sessionIdGenerator: undefined,
+    });
     await server.connect(transport);
-    await transport.handleRequest(req, res, parsedBody);
+    await transport.handleRequest(req, res, req.body);
     res.on("close", () => {
       void transport.close();
       void server.close();
@@ -67,7 +83,7 @@ async function handleMcp(
       JSON.stringify({
         ts: new Date().toISOString(),
         scope: "avacore-mcp",
-        route,
+        route: "POST /mcp",
         code: name,
       }),
     );
@@ -79,25 +95,6 @@ async function handleMcp(
       });
     }
   }
-}
-
-const isVercel = Boolean(process.env.VERCEL);
-/** Prefer Vercel's PORT; fall back to MCP_HTTP_PORT for local `npm run mcp:http`. */
-const port = Number(process.env.PORT ?? process.env.MCP_HTTP_PORT ?? "8787");
-/** Localhost for standalone listen; 0.0.0.0 on Vercel (no DNS-rebinding Host check). */
-const host = isVercel ? "0.0.0.0" : "127.0.0.1";
-const app = createMcpExpressApp({ host });
-
-app.get("/mcp", (req: Request, res: Response) => {
-  void handleMcp(req, res, "GET /mcp");
-});
-
-app.delete("/mcp", (req: Request, res: Response) => {
-  void handleMcp(req, res, "DELETE /mcp");
-});
-
-app.post("/mcp", (req: Request, res: Response) => {
-  void handleMcp(req, res, "POST /mcp", req.body);
 });
 
 export default app;
