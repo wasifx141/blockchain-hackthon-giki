@@ -12,11 +12,19 @@ export type GenerateInput = {
   retryCompile?: boolean;
 };
 
+export type ConfirmDeployInput = {
+  sessionId: string;
+  confirmed: boolean;
+  confirmMainnet?: boolean;
+  constructorArgs?: string[];
+};
+
 export interface ChainpilotClient {
   listChains(): Promise<McpEnvelope>;
   generate(input: GenerateInput): Promise<McpEnvelope>;
   compile(sessionId: string): Promise<McpEnvelope>;
   prepare(sessionId: string): Promise<McpEnvelope>;
+  confirmDeploy(input: ConfirmDeployInput): Promise<McpEnvelope>;
   status(sessionId: string): Promise<McpEnvelope>;
   pack(sessionId: string): Promise<McpEnvelope>;
 }
@@ -24,6 +32,7 @@ export interface ChainpilotClient {
 const TIMEOUT_MS = {
   generate: 180_000,
   compile: 120_000,
+  deploy: 180_000,
   default: 20_000,
 } as const;
 
@@ -94,6 +103,17 @@ export function createHttpClient(options: HttpClientOptions): ChainpilotClient {
         method: "POST",
         timeoutMs: TIMEOUT_MS.default,
         body: { sessionId },
+      }),
+    confirmDeploy: (input) =>
+      send("/api/mcp/deploy", {
+        method: "POST",
+        timeoutMs: TIMEOUT_MS.deploy,
+        body: {
+          sessionId: input.sessionId,
+          confirmed: input.confirmed === true,
+          ...(input.confirmMainnet === true ? { confirmMainnet: true } : {}),
+          ...(input.constructorArgs ? { constructorArgs: input.constructorArgs } : {}),
+        },
       }),
     status: (sessionId) =>
       send(`/api/mcp/sessions/${encodeURIComponent(sessionId)}`, {

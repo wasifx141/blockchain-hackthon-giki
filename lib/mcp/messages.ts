@@ -170,7 +170,7 @@ export function prepareBeforeCompile(sessionId: string): McpEnvelope {
   return envelope({
     status: "needs_input",
     sessionId,
-    userMessage: "The contract isn’t compiled yet, so there is no approval link.",
+    userMessage: "The contract isn’t compiled yet, so I can’t deploy or mint an approval link.",
     nextStep: "Call compile_contract with this sessionId.",
   });
 }
@@ -212,8 +212,9 @@ export function waitingForSignature(sessionId: string, url: string): McpEnvelope
   return envelope({
     status: "ok",
     sessionId,
-    userMessage: `The contract is ready. Open ${url}, connect your wallet, and confirm. ChainPilot never asks for your private key.`,
-    nextStep: "After they say they signed, call get_deployment_status.",
+    userMessage: `Optional browser approval link: ${url}. Prefer asking the user to reply “yes, deploy” in Cursor, then call confirm_and_deploy. Do not ask them to paste a private key.`,
+    nextStep:
+      "If they agree in chat, call confirm_and_deploy with confirmed=true. Only tell them to open the link if they ask for the wallet UI.",
     data: { approvalUrl: url },
   });
 }
@@ -223,15 +224,49 @@ export function packBeforeDeploy(sessionId: string, url?: string): McpEnvelope {
     const waiting = waitingForSignature(sessionId, url);
     return {
       ...waiting,
-      nextStep: "Do not invent an address. After they sign, call get_deployment_status.",
+      nextStep:
+        "Do not invent an address. Prefer confirm_and_deploy after they agree in chat, then get_deployment_status.",
     };
   }
   return envelope({
     status: "needs_input",
     sessionId,
     userMessage:
-      "Nothing is deployed yet, and there isn’t an approval link. Compile the contract, then prepare one.",
-    nextStep: "Call compile_contract, then prepare_deployment, with this sessionId.",
+      "Nothing is deployed yet. Compile the contract, ask the user to confirm in chat, then call confirm_and_deploy.",
+    nextStep:
+      "Call compile_contract, then after they agree call confirm_and_deploy with confirmed=true.",
+  });
+}
+
+export function confirmDeployNeedsAgreement(sessionId: string): McpEnvelope {
+  return envelope({
+    status: "needs_input",
+    sessionId,
+    userMessage:
+      "I won’t deploy until you explicitly agree. Reply something like “yes, deploy” and I’ll broadcast it from the server key.",
+    nextStep:
+      "Show the summary again. When the user clearly agrees, call confirm_and_deploy with confirmed=true.",
+  });
+}
+
+export function confirmDeployNeedsMainnetAck(sessionId: string, chainName: string): McpEnvelope {
+  return envelope({
+    status: "needs_input",
+    sessionId,
+    userMessage: `${chainName} spends real funds. Reply that you understand the mainnet risk and want to deploy, then I’ll continue.`,
+    nextStep:
+      "When they acknowledge mainnet risk, call confirm_and_deploy with confirmed=true and confirmMainnet=true.",
+  });
+}
+
+export function confirmDeployMissingKey(sessionId: string): McpEnvelope {
+  return envelope({
+    status: "failed",
+    sessionId,
+    userMessage:
+      "Server deploy isn’t configured. Set PRIVATE_KEY in ChainPilot’s .env.local (0x-prefixed), restart the app, then try again. Or use prepare_deployment for a browser wallet link.",
+    nextStep:
+      "Tell the user to set PRIVATE_KEY for Cursor deploy, or call prepare_deployment for a wallet UI link.",
   });
 }
 

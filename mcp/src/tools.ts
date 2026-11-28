@@ -80,10 +80,42 @@ export function prepareDeployment(
         ok: false,
         status: "needs_input",
         userMessage: "I need the draft session before I can prepare an approval link.",
-        nextStep: "Call generate_contract, then compile_contract, then prepare_deployment with the sessionId.",
+        nextStep:
+          "Call generate_contract, then compile_contract, then prefer confirm_and_deploy after the user agrees (or prepare_deployment for a browser link).",
       };
     }
     return client.prepare(id);
+  });
+}
+
+export type ConfirmDeployArgs = {
+  sessionId?: string;
+  confirmed?: boolean;
+  confirmMainnet?: boolean;
+  constructorArgs?: string[];
+};
+
+export function confirmAndDeploy(
+  client: ChainpilotClient,
+  args: ConfirmDeployArgs,
+): Promise<McpEnvelope> {
+  return guard(async () => {
+    const id = cleanId(args.sessionId);
+    if (!id) {
+      return {
+        ok: false,
+        status: "needs_input",
+        userMessage: "I need the draft session before I can deploy.",
+        nextStep:
+          "Call generate_contract, then compile_contract, ask the user to agree, then confirm_and_deploy with confirmed=true.",
+      };
+    }
+    return client.confirmDeploy({
+      sessionId: id,
+      confirmed: args.confirmed === true,
+      ...(args.confirmMainnet === true ? { confirmMainnet: true } : {}),
+      ...(args.constructorArgs ? { constructorArgs: args.constructorArgs } : {}),
+    });
   });
 }
 
@@ -116,7 +148,8 @@ export function getIntegrationPack(
         ok: false,
         status: "needs_input",
         userMessage: "I need the draft session before I can build an integration pack.",
-        nextStep: "Wait until the user has signed, then call get_integration_pack with the sessionId.",
+        nextStep:
+          "Wait until confirm_and_deploy succeeds, then call get_integration_pack with the sessionId.",
       };
     }
     return client.pack(id);
@@ -172,7 +205,8 @@ export function explainContract(
     const sessionStatus = data.sessionStatus;
     let nextStep = "If this matches what they want, call compile_contract with this sessionId.";
     if (sessionStatus === "compiled") {
-      nextStep = "Call prepare_deployment with this sessionId.";
+      nextStep =
+        "Ask the user to reply yes to deploy, then call confirm_and_deploy with confirmed=true.";
     } else if (sessionStatus === "deployed") {
       nextStep = "Call get_integration_pack with this sessionId.";
     } else if (sessionStatus === "awaiting_approval" || sessionStatus === "opened") {

@@ -126,7 +126,8 @@ assertPair(
 
 assertPair("prepare before compile", prepareBeforeCompile(SESSION), {
   status: "needs_input",
-  userMessage: "The contract isn’t compiled yet, so there is no approval link.",
+  userMessage:
+    "The contract isn’t compiled yet, so I can’t deploy or mint an approval link.",
   nextStep: "Call compile_contract with this sessionId.",
 });
 
@@ -153,15 +154,16 @@ assertPair("expired link, cannot prepare", expiredLink(SESSION, false), {
 
 assertPair("waiting for signature", waitingForSignature(SESSION, URL), {
   status: "ok",
-  userMessage: `The contract is ready. Open ${URL}, connect your wallet, and confirm. ChainPilot never asks for your private key.`,
-  nextStep: "After they say they signed, call get_deployment_status.",
+  userMessage: `Optional browser approval link: ${URL}. Prefer asking the user to reply “yes, deploy” in Cursor, then call confirm_and_deploy. Do not ask them to paste a private key.`,
+  nextStep:
+    "If they agree in chat, call confirm_and_deploy with confirmed=true. Only tell them to open the link if they ask for the wallet UI.",
 });
 
 assertPair("pack before deploy with link", packBeforeDeploy(SESSION, URL), {
   status: "ok",
-  userMessage: `The contract is ready. Open ${URL}, connect your wallet, and confirm. ChainPilot never asks for your private key.`,
+  userMessage: `Optional browser approval link: ${URL}. Prefer asking the user to reply “yes, deploy” in Cursor, then call confirm_and_deploy. Do not ask them to paste a private key.`,
   nextStep:
-    "Do not invent an address. After they sign, call get_deployment_status.",
+    "Do not invent an address. Prefer confirm_and_deploy after they agree in chat, then get_deployment_status.",
 });
 
 assertPair("approval conflict", approvalConflict(SESSION), {

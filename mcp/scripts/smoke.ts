@@ -18,6 +18,7 @@ import { rejectedApiKey, unreachable } from "../src/copy.js";
 import { createChainpilotServer } from "../src/server.js";
 import {
   compileContract,
+  confirmAndDeploy,
   explainContract,
   generateContract,
   getIntegrationPack,
@@ -147,7 +148,8 @@ class FakeClient implements ChainpilotClient {
         status: "ok",
         sessionId,
         userMessage: "SimpleVault compiled for Avalanche Fuji Testnet.",
-        nextStep: "Call prepare_deployment with this sessionId.",
+        nextStep:
+          "Show a short summary and ask them to reply yes to deploy. When they agree, call confirm_and_deploy with confirmed=true.",
       }),
     );
   }
@@ -169,9 +171,43 @@ class FakeClient implements ChainpilotClient {
         status: "ok",
         sessionId,
         userMessage:
-          "The contract is ready. Open http://localhost:3000/deploy?prep=token, connect your wallet, and confirm. ChainPilot never asks for your private key.",
-        nextStep: "After they say they signed, call get_deployment_status.",
+          "Optional browser approval link: http://localhost:3000/deploy?prep=token. Prefer asking the user to reply “yes, deploy” in Cursor, then call confirm_and_deploy.",
+        nextStep:
+          "If they agree in chat, call confirm_and_deploy with confirmed=true.",
         data: { approvalUrl: "http://localhost:3000/deploy?prep=token" },
+      }),
+    );
+  }
+
+  confirmDeploy(input: {
+    sessionId: string;
+    confirmed: boolean;
+    confirmMainnet?: boolean;
+  }): Promise<McpEnvelope> {
+    if (!input.confirmed) {
+      return Promise.resolve(
+        envelope({
+          status: "needs_input",
+          sessionId: input.sessionId,
+          userMessage:
+            "I won’t deploy until you explicitly agree. Reply something like “yes, deploy”.",
+          nextStep:
+            "When the user clearly agrees, call confirm_and_deploy with confirmed=true.",
+        }),
+      );
+    }
+    return Promise.resolve(
+      envelope({
+        status: "ok",
+        sessionId: input.sessionId,
+        userMessage:
+          "SimpleVault deployed at 0x1111111111111111111111111111111111111111.",
+        nextStep: "Call get_integration_pack with this sessionId.",
+        data: {
+          address: "0x1111111111111111111111111111111111111111",
+          txHash: "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          chainId: 43113,
+        },
       }),
     );
   }
@@ -249,6 +285,9 @@ class BrokenClient implements ChainpilotClient {
   prepare(): Promise<McpEnvelope> {
     return Promise.resolve(this.body);
   }
+  confirmDeploy(): Promise<McpEnvelope> {
+    return Promise.resolve(this.body);
+  }
   status(): Promise<McpEnvelope> {
     return Promise.resolve(this.body);
   }
@@ -288,15 +327,34 @@ async function testHappyPath(fake: FakeClient): Promise<void> {
 
   const compiled = await compileContract(fake, SESSION);
   assert(compiled.status === "ok", "compile succeeds on the happy path");
+  assert(
+    compiled.nextStep.includes("confirm_and_deploy"),
+    "compile points at confirm_and_deploy",
+    compiled.nextStep,
+  );
+  const refused = await confirmAndDeploy(fake, {
+    sessionId: SESSION,
+    confirmed: false,
+  });
+  assert(
+    refused.status === "needs_input",
+    "confirm_and_deploy without agreement asks the user",
+  );
+  const deployed = await confirmAndDeploy(fake, {
+    sessionId: SESSION,
+    confirmed: true,
+  });
+  assert(deployed.status === "ok", "confirm_and_deploy succeeds after agreement");
+  assert(
+    typeof deployed.data?.address === "string",
+    "confirm_and_deploy returns an address",
+    deployed.data,
+  );
   const prepared = await prepareDeployment(fake, SESSION);
   assert(
     prepared.data?.approvalUrl === "http://localhost:3000/deploy?prep=token",
-    "prepare returns an approval URL",
+    "prepare still returns an optional approval URL",
     prepared.data,
-  );
-  assert(
-    prepared.userMessage.includes("never asks for your private key"),
-    "prepare tells the user the wallet signs in the browser",
   );
 }
 
@@ -437,7 +495,10 @@ async function testProtocol(fake: FakeClient): Promise<void> {
     const listed = await client.listTools();
     const names = listed.tools.map((tool) => tool.name).sort();
     assert(
-      names.includes("generate_contract") && names.includes("prepare_deployment") && names.includes("explain_contract"),
+      names.includes("generate_contract") &&
+        names.includes("confirm_and_deploy") &&
+        names.includes("prepare_deployment") &&
+        names.includes("explain_contract"),
       "stdio server registers the contract tools",
       names,
     );

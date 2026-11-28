@@ -8,8 +8,9 @@ import { getChatSessionStore, runChat } from "@/lib/ai";
 import type { ChatCompileError, SessionContractSnapshot } from "@/lib/ai/types";
 import { getSupportedChain } from "@/lib/chains";
 import { getDb } from "@/lib/db";
-import { getDeploymentRecord } from "@/lib/db/deployments";
+import { createDeployment, getDeploymentRecord } from "@/lib/db/deployments";
 import { DeploymentsApiError } from "@/lib/db/errors";
+import { parseConstructorArgs } from "@/lib/deploy/preflight";
 import type { DeploymentRecord } from "@/lib/deployments/types";
 import { buildIntegrationPack } from "@/lib/integration/build-integration-pack";
 import {
@@ -33,6 +34,9 @@ import {
   approvalConflict,
   compileFailedRetryLeft,
   compileFailedRetryUsed,
+  confirmDeployMissingKey,
+  confirmDeployNeedsAgreement,
+  confirmDeployNeedsMainnetAck,
   deploymentMissing,
   emptyRequest,
   envelope,
@@ -57,6 +61,7 @@ import {
   unsupportedChain,
   waitingForSignature,
 } from "@/lib/mcp/messages";
+import { deployWithServerKey } from "@/lib/mcp/server-deploy";
 import {
   compileSuccessStatus,
   decideComplete,
@@ -65,9 +70,10 @@ import {
 } from "@/lib/mcp/transitions";
 import type { McpEnvelope, McpPrepStatusName, McpRouteResult } from "@/lib/mcp/types";
 import { isPipelineError } from "@/lib/pipeline/errors";
-import type { DeployHints } from "@/lib/pipeline/types";
+import type { Abi, ConstructorInput, DeployHints } from "@/lib/pipeline/types";
 import { runCompilePipeline } from "@/lib/pipeline/run-compile-pipeline";
 import { normalizeSimulationModel } from "@/lib/simulation/parse";
+import type { Hex } from "viem";
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -124,9 +130,10 @@ function asWarnings(value: unknown): string[] {
 
 function asDeployHints(value: unknown): DeployHints | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const row = value as DeployHints;
+  const row = value as Record<string, unknown>;
+  if (typeof row.requiresConstructorArgs !== "boolean") return null;
   if (!Array.isArray(row.constructorInputs)) return null;
-  return row;
+  return row as unknown as DeployHints;
 }
 
 function snapshotFromSession(
@@ -645,8 +652,8 @@ export async function compileContract(request: Request): Promise<McpRouteResult>
           ? `Compiled ${session.contractName} for ${chainName} again. Your approval link is unchanged.`
           : `${session.contractName} compiled for ${chainName}.`,
         nextStep: keptApproval
-          ? "Call prepare_deployment with this sessionId to show the approval link."
-          : "Call prepare_deployment with this sessionId.",
+          ? "Show a short summary. Prefer confirm_and_deploy after the user agrees in chat. prepare_deployment is optional for a browser wallet link."
+          : "Show a short summary and ask them to reply yes to deploy. When they agree, call confirm_and_deploy with confirmed=true. Do not open a browser unless they ask.",
         data: {
           contractName: session.contractName,
           chainId: session.chainId,
@@ -837,8 +844,9 @@ function statusEnvelope(session: McpPrepSession, deployment?: DeploymentRecord):
     return envelope({
       status: "ok",
       sessionId: session.id,
-      userMessage: `${session.contractName ?? "The contract"} compiled. I can prepare an approval link whenever you want.`,
-      nextStep: "Call prepare_deployment with this sessionId.",
+      userMessage: `${session.contractName ?? "The contract"} compiled. Ask me to deploy and I’ll broadcast it from Cursor after you confirm.`,
+      nextStep:
+        "Show a short summary. When the user agrees, call confirm_and_deploy with confirmed=true.",
       data,
     });
   }
@@ -1111,4 +1119,209 @@ export async function completePrep(token: string, request: Request): Promise<Mcp
       deployment,
     ),
   );
+}
+
+/**
+ * Cursor confirm-and-deploy: broadcast with server PRIVATE_KEY after the user
+ * explicitly agrees in chat. No browser handoff.
+ */
+export async function confirmAndDeploy(request: Request): Promise<McpRouteResult> {
+  const auth = await requireApiKey(request);
+  if (!auth.ok) return auth.result;
+
+  let parsed: unknown;
+  try {
+    parsed = await request.json();
+  } catch {
+    return invalidBodyResult("The body is not valid JSON.");
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return invalidBodyResult("The body must be a JSON object.");
+  }
+
+  const body = parsed as Record<string, unknown>;
+  const sessionId = body.sessionId;
+  if (typeof sessionId !== "string" || !UUID_RE.test(sessionId.trim())) {
+    return invalidBodyResult("sessionId must be a UUID.");
+  }
+
+  const session = await ownedSession(auth.key.id, sessionId.trim());
+  if (!session) return result(404, sessionNotFound());
+  if (session.status === McpPrepStatus.deployed) {
+    return result(200, alreadyDeployedSession(session.id));
+  }
+  if (turnIsLocked(session)) {
+    return result(409, turnAlreadyRunning(session.id));
+  }
+  if (!sessionHasCompile(session)) {
+    return result(200, prepareBeforeCompile(session.id));
+  }
+  if (body.confirmed !== true) {
+    return result(200, confirmDeployNeedsAgreement(session.id));
+  }
+
+  const chainId = session.chainId;
+  if (typeof chainId !== "number" || !session.source?.trim() || !session.contractName?.trim()) {
+    return result(200, nothingToCompile(session.id));
+  }
+
+  const chain = getSupportedChain(chainId);
+  if (!chain) {
+    return result(200, unsupportedChain(session.id));
+  }
+  if (chain.requiresRiskAcknowledgement && body.confirmMainnet !== true) {
+    return result(
+      200,
+      confirmDeployNeedsMainnetAck(session.id, chain.name),
+    );
+  }
+
+  let compiled;
+  try {
+    compiled = runCompilePipeline({
+      source: session.source,
+      contractName: session.contractName,
+      chainId,
+    });
+  } catch (error) {
+    if (!isPipelineError(error)) throw error;
+    const line = firstCompilerLine({
+      message: error.message,
+      details: error.details,
+    });
+    return result(
+      200,
+      session.compileFixUsed
+        ? compileFailedRetryUsed(session.id, line)
+        : compileFailedRetryLeft(session.id, line),
+    );
+  }
+
+  const hints = asDeployHints(session.deployHints) ?? compiled.deployHints;
+  const constructorInputs = hints.constructorInputs as ConstructorInput[];
+  const rawArgs = Array.isArray(body.constructorArgs)
+    ? body.constructorArgs.map((value) =>
+        typeof value === "string" ? value : String(value ?? ""),
+      )
+    : [];
+  const parsedArgs = parseConstructorArgs(constructorInputs, rawArgs);
+  if (!parsedArgs.ok) {
+    return result(
+      200,
+      envelope({
+        status: "needs_input",
+        sessionId: session.id,
+        userMessage: parsedArgs.message,
+        nextStep:
+          "Ask for the missing constructor values, then call confirm_and_deploy again with confirmed=true and constructorArgs.",
+        data: {
+          constructorInputs,
+          requiresConstructorArgs: hints.requiresConstructorArgs,
+        },
+      }),
+    );
+  }
+
+  await getDb().mcpPrepSession.update({
+    where: { id: session.id },
+    data: { turnLock: new Date() },
+  });
+
+  try {
+    const deployed = await deployWithServerKey({
+      chainId,
+      abi: compiled.abi as Abi,
+      bytecode: compiled.bytecode as Hex,
+      args: parsedArgs.args,
+    });
+
+    if (!deployed.ok) {
+      if (deployed.code === "MISSING_PRIVATE_KEY") {
+        return result(200, confirmDeployMissingKey(session.id));
+      }
+      return result(
+        200,
+        envelope({
+          status: "failed",
+          sessionId: session.id,
+          userMessage: `Deploy failed: ${deployed.message}`,
+          nextStep:
+            "Fix the issue (RPC, balance, or constructor args) and call confirm_and_deploy again after the user re-confirms, or use prepare_deployment for a browser wallet.",
+          data: { code: deployed.code },
+        }),
+      );
+    }
+
+    const simulation = normalizeSimulationModel(session.simulation);
+    let record: DeploymentRecord;
+    try {
+      record = await createDeployment({
+        walletAddress: deployed.walletAddress,
+        contractAddress: deployed.contractAddress,
+        contractName: session.contractName,
+        chainId,
+        txHash: deployed.txHash,
+        abi: compiled.abi as Abi,
+        bytecode: compiled.bytecode,
+        source: session.source,
+        ...(session.summary?.trim() ? { summary: session.summary.trim() } : {}),
+        ...(simulation ? { simulation } : {}),
+        ...(deployed.gasUsed ? { gasUsed: deployed.gasUsed } : {}),
+        ...(deployed.effectiveGasPrice
+          ? { effectiveGasPrice: deployed.effectiveGasPrice }
+          : {}),
+        ...(deployed.feeWei ? { feeWei: deployed.feeWei } : {}),
+      });
+    } catch (error) {
+      if (error instanceof DeploymentsApiError) {
+        return result(
+          200,
+          envelope({
+            status: "failed",
+            sessionId: session.id,
+            userMessage: `On-chain deploy succeeded at ${deployed.contractAddress}, but saving the record failed: ${error.message}. Tx: ${deployed.txHash}`,
+            nextStep:
+              "Call get_deployment_status. Do not redeploy — the contract is already on-chain.",
+            data: {
+              address: deployed.contractAddress,
+              txHash: deployed.txHash,
+              chainId,
+            },
+          }),
+        );
+      }
+      throw error;
+    }
+
+    await getDb().mcpPrepSession.update({
+      where: { id: session.id },
+      data: {
+        status: McpPrepStatus.deployed,
+        deploymentId: record.id,
+        turnLock: null,
+        warnings: compiled.warnings as unknown as Prisma.InputJsonValue,
+        deployHints: compiled.deployHints as unknown as Prisma.InputJsonValue,
+        lastError: Prisma.DbNull,
+      },
+    });
+
+    const explorer = explorerTx(record);
+    return result(
+      200,
+      envelope({
+        status: "ok",
+        sessionId: session.id,
+        userMessage: explorer
+          ? `${record.contractName} deployed at ${record.address}. Explorer: ${explorer}`
+          : `${record.contractName} deployed at ${record.address}.`,
+        nextStep: "Call get_integration_pack with this sessionId.",
+        data: deploymentData(record),
+      }),
+    );
+  } finally {
+    await getDb().mcpPrepSession.update({
+      where: { id: session.id },
+      data: { turnLock: null },
+    }).catch(() => undefined);
+  }
 }

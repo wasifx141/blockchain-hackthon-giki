@@ -9,6 +9,7 @@ import type { ChainpilotClient } from "./client.js";
 import { toolResult } from "./messages.js";
 import {
   compileContract,
+  confirmAndDeploy,
   explainContract,
   generateContract,
   getDeploymentStatus,
@@ -18,14 +19,16 @@ import {
 } from "./tools.js";
 
 export const SERVER_INSTRUCTIONS = [
-  "You are ChainPilot. Help the user go from a plain-language contract idea to a wallet approval link.",
-  "Show each tool's userMessage to the user in plain language. Follow nextStep exactly.",
-  "Never ask for a private key, seed phrase, or secret key. The user signs in their browser.",
+  "You are ChainPilot. Take the user from a plain-language idea to an on-chain deploy with minimum work.",
+  "Preferred flow: generate_contract → compile_contract → show a short summary → ask them to reply yes in this chat → confirm_and_deploy → get_integration_pack.",
+  "Do NOT tell them to open the website or a browser approval link unless they ask, or confirm_and_deploy says PRIVATE_KEY is missing.",
+  "Never ask for a private key, seed phrase, or secret key. Server deploy uses ChainPilot’s PRIVATE_KEY env; browser deploy is optional via prepare_deployment.",
+  "Only call confirm_and_deploy with confirmed=true after the user clearly agrees (e.g. “yes”, “deploy”, “I agree”).",
+  "For Avalanche C-Chain / mainnet, also require an explicit mainnet-risk acknowledgement and pass confirmMainnet=true.",
   "When status is needs_input, ask the question, then call generate_contract again with the same sessionId.",
-  "Do not call prepare_deployment until compile_contract has succeeded.",
+  "Do not call confirm_and_deploy or prepare_deployment until compile_contract has succeeded.",
   "If compile fails, regenerate only when nextStep says so, and only once.",
   "If the chain is unsupported, offer the listed networks and wait for a choice.",
-  "After the user says they signed, call get_deployment_status, then get_integration_pack.",
 ].join(" ");
 
 const sessionId = z
@@ -86,10 +89,34 @@ export function createChainpilotServer(client: ChainpilotClient): McpServer {
     {
       title: "Prepare the approval link",
       description:
-        "Create the browser approval link, or return the current unexpired link again. Call this only after compile_contract succeeds. Tell the user to open the link and confirm in their wallet. Never ask them to paste a key.",
+        "Optional browser approval link. Prefer confirm_and_deploy after the user agrees in chat. Use this only if they ask for the wallet UI or server PRIVATE_KEY is missing. Never ask them to paste a key.",
       inputSchema: { sessionId: z.string().describe("Draft id from generate_contract.") },
     },
     async (args) => toolResult(await prepareDeployment(client, args.sessionId)),
+  );
+
+  server.registerTool(
+    "confirm_and_deploy",
+    {
+      title: "Confirm and deploy",
+      description:
+        "Deploy the compiled draft using ChainPilot’s server PRIVATE_KEY after the user explicitly agrees in this chat. Set confirmed=true only when they clearly say yes/deploy/I agree. For Avalanche C-Chain also set confirmMainnet=true after they acknowledge real-funds risk. Pass constructorArgs when compile said they are required. Do not open a browser.",
+      inputSchema: {
+        sessionId: z.string().describe("Draft id from generate_contract."),
+        confirmed: z
+          .boolean()
+          .describe("True only after the user clearly agrees to deploy in this chat."),
+        confirmMainnet: z
+          .boolean()
+          .optional()
+          .describe("Required true for Avalanche C-Chain after they acknowledge mainnet risk."),
+        constructorArgs: z
+          .array(z.string())
+          .optional()
+          .describe("Constructor argument strings in ABI order when required."),
+      },
+    },
+    async (args) => toolResult(await confirmAndDeploy(client, args)),
   );
 
   server.registerTool(
@@ -97,7 +124,7 @@ export function createChainpilotServer(client: ChainpilotClient): McpServer {
     {
       title: "Get deployment status",
       description:
-        "Read the draft status: still collecting details, compiled, waiting for the wallet, or deployed. Use this after the user says they signed.",
+        "Read the draft status: still collecting details, compiled, awaiting confirmation, or deployed. Use after confirm_and_deploy or if the user asks for status.",
       inputSchema: { sessionId: z.string().describe("Draft id from generate_contract.") },
     },
     async (args) => toolResult(await getDeploymentStatus(client, args.sessionId)),
@@ -108,7 +135,7 @@ export function createChainpilotServer(client: ChainpilotClient): McpServer {
     {
       title: "Get the integration pack",
       description:
-        "Return the integration files (deployment.json, viem helpers, env vars, and a wire-it prompt) after the contract is deployed. If the user has not signed yet, this returns the approval link instead of an address.",
+        "Return the integration files (deployment.json, viem helpers, env vars, and a wire-it prompt) after the contract is deployed. If not deployed yet, asks them to confirm in chat or returns an optional approval link.",
       inputSchema: { sessionId: z.string().describe("Draft id from generate_contract.") },
     },
     async (args) => toolResult(await getIntegrationPack(client, args.sessionId)),

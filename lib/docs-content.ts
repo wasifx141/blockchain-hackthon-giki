@@ -503,7 +503,7 @@ export const docs: DocPage[] = [
     section: "Integrate",
     title: "Connect MCP",
     updated: "Nov 28, 2026",
-    lead: "Connect Cursor to ChainPilot. Describe a contract, answer a short follow-up if needed, open the approval link, and sign in your own wallet.",
+    lead: "Connect Cursor to ChainPilot. Describe a contract, confirm in chat, and deploy without leaving Cursor (server PRIVATE_KEY). Browser wallet links stay optional.",
     blocks: [
       {
         t: "note",
@@ -546,9 +546,9 @@ export const docs: DocPage[] = [
         t: "list",
         items: [
           "Cursor calls `generate_contract`. If a detail is missing, it asks you, then calls `generate_contract` again with the same `sessionId`.",
-          "It calls `compile_contract`, then `prepare_deployment`, and returns one approval link.",
-          "You open `/deploy?prep=…`, connect your wallet, and confirm.",
-          "After you say you signed, it calls `get_deployment_status`, then `get_integration_pack`.",
+          "It calls `compile_contract`, shows a short summary, and asks you to reply yes in chat.",
+          "After you agree, it calls `confirm_and_deploy` (uses ChainPilot’s server `PRIVATE_KEY`). No browser required.",
+          "It calls `get_integration_pack`. `prepare_deployment` is only a fallback for a wallet UI link.",
         ],
       },
       { t: "h2", id: "failures", text: "When something goes wrong" },
@@ -560,7 +560,7 @@ export const docs: DocPage[] = [
           "Compile failed once: the MCP can regenerate once with that error attached.",
           "Compile failed again: tell Cursor what to change. It will not retry the same error again.",
           "Expired approval link: “This approval link is no longer valid. Ask for a new one and I’ll prepare a fresh link.”",
-          "Waiting for signature: open the link, connect your wallet, and confirm. ChainPilot never asks for your private key.",
+          "Confirm in chat: reply “yes, deploy” and Cursor calls `confirm_and_deploy`. Never paste a private key into chat.",
         ],
       },
       {

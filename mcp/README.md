@@ -40,11 +40,15 @@ The assistant should:
 
 1. Call `generate_contract`. If a detail is missing, it asks you, then calls `generate_contract` again with the same `sessionId`.
 2. Call `compile_contract`.
-3. Call `prepare_deployment` and give you one approval link plus a short summary.
-4. You open the link, connect your wallet, and confirm.
-5. After you say you signed, it calls `get_deployment_status`, then `get_integration_pack`.
+3. Show a short summary and ask you to confirm in this chat (e.g. “yes, deploy”).
+4. Call `confirm_and_deploy` with `confirmed=true` — deploys from ChainPilot’s server `PRIVATE_KEY`. No browser.
+5. Call `get_integration_pack`.
+
+You should not need to open the website. `prepare_deployment` (browser wallet link) is only a fallback if `PRIVATE_KEY` is missing or you ask for the wallet UI.
 
 If the compiler fails, it explains the error and may regenerate once. It will not loop. If you name an unsupported chain, it lists Fuji, Sepolia, Base Sepolia, and Avalanche C-Chain and waits for a choice.
+
+**Server deploy:** set `PRIVATE_KEY` (0x-prefixed) in `.env.local` and fund that address on the target testnet. Mainnet also requires an explicit risk acknowledgement (`confirmMainnet=true`).
 
 ## Local checks
 
