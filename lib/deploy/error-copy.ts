@@ -88,6 +88,23 @@ export function classifyWalletDeployError(error: unknown): DeployFlowError {
     };
   }
 
+  if (
+    lower.includes("rate limit") ||
+    lower.includes("rate-limited") ||
+    lower.includes("too many requests") ||
+    lower.includes("429") ||
+    lower.includes("request exceeds defined limit") ||
+    lower.includes("exceeds defined limit")
+  ) {
+    return {
+      code: "INTERNAL_ERROR",
+      message:
+        "The wallet's Fuji RPC refused the request (rate limit on api.avax-test.network). Approve the network prompt so MetaMask uses ChainPilot's RPC, then deploy again.",
+      causeCode: "RPC_RATE_LIMITED",
+      details: [raw.slice(0, 280)],
+    };
+  }
+
   return {
     code: "INTERNAL_ERROR",
     message: raw,

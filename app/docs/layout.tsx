@@ -1,35 +1,31 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { Search } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Logo } from "@/components/app/logo";
 import { ThemeToggle } from "@/components/app/theme-toggle";
-import { docs, docSections } from "@/lib/docs-content";
-import { cn } from "@/lib/utils";
+import { DocsMobileNav } from "@/components/docs/docs-mobile-nav";
+import { DocsSidebar } from "@/components/docs/docs-sidebar";
 
 export default function DocsLayout({ children }: { children: ReactNode }) {
-  const pathname = usePathname();
-  const [q, setQ] = useState("");
-  const filtered = docs.filter((d) =>
-    (d.title + d.lead).toLowerCase().includes(q.toLowerCase()),
-  );
+  const [query, setQuery] = useState("");
 
   return (
     <div className="bg-aura min-h-screen bg-background">
-      <header className="sticky top-0 z-30 border-b bg-background/90 md:bg-background/60 md:backdrop-blur-2xl">
-        <div className="mx-auto flex h-16 max-w-7xl items-center gap-6 px-6 md:px-11">
-          <Link href="/" aria-label="ChainPilot home">
+      <header className="sticky top-0 z-30 border-b border-border/70 bg-background/90 md:bg-background/55 md:backdrop-blur-2xl">
+        <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-5 sm:gap-4 md:px-10">
+          <DocsMobileNav query={query} onQueryChange={setQuery} />
+          <Link href="/" aria-label="ChainPilot home" className="shrink-0">
             <Logo />
           </Link>
-          <span className="hidden text-sm text-muted-foreground sm:inline">
+          <span className="hidden h-5 w-px bg-border/80 sm:block" aria-hidden />
+          <span className="hidden rounded-md border border-border/70 bg-accent/50 px-2 py-0.5 text-[11px] font-medium tracking-[0.06em] text-muted-foreground uppercase sm:inline">
             Docs
           </span>
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
             <Link
               href="/dashboard"
-              className="hidden rounded-md px-4 py-2 text-sm text-muted-foreground hover:text-foreground sm:block"
+              className="hidden rounded-lg px-3.5 py-2 text-sm text-muted-foreground transition-colors hover:bg-accent/70 hover:text-foreground sm:inline-flex"
             >
               Open app
             </Link>
@@ -37,57 +33,10 @@ export default function DocsLayout({ children }: { children: ReactNode }) {
           </div>
         </div>
       </header>
-      <div className="mx-auto grid max-w-7xl gap-10 px-6 md:px-11 lg:grid-cols-[240px_minmax(0,1fr)]">
-        <aside className="lg:sticky lg:top-16 lg:h-[calc(100svh-4rem)] lg:overflow-y-auto lg:py-11">
-          <label className="glass mt-8 flex h-10 items-center gap-3 rounded-xl border px-4 lg:mt-0">
-            <Search className="size-4 text-muted-foreground" />
-            <input
-              aria-label="Search docs"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Search docs"
-              className="w-full bg-transparent text-sm outline-hidden placeholder:text-muted-foreground"
-            />
-          </label>
-          <nav aria-label="Documentation" className="mt-8 space-y-8">
-            {docSections.map((s) => {
-              const pages = filtered.filter((d) => d.section === s);
-              if (!pages.length) return null;
-              return (
-                <div key={s}>
-                  <p className="eyebrow px-3">{s}</p>
-                  <ul className="mt-3 space-y-0.5">
-                    {pages.map((d) => {
-                      const href = `/docs/${d.slug}`;
-                      const active = pathname === href;
-                      return (
-                        <li key={d.slug}>
-                          <Link
-                            href={href}
-                            className={cn(
-                              "block rounded-lg px-3 py-2 text-sm transition-colors",
-                              active
-                                ? "bg-accent font-medium text-foreground"
-                                : "text-muted-foreground hover:text-foreground",
-                            )}
-                          >
-                            {d.title}
-                          </Link>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              );
-            })}
-            {!filtered.length && (
-              <p className="px-3 text-sm text-muted-foreground">
-                No pages match “{q}”.
-              </p>
-            )}
-          </nav>
-        </aside>
-        <main className="min-w-0 py-11">{children}</main>
+
+      <div className="mx-auto grid max-w-7xl gap-0 px-5 md:px-10 lg:grid-cols-[16.25rem_minmax(0,1fr)] lg:gap-12">
+        <DocsSidebar query={query} onQueryChange={setQuery} />
+        <main className="min-w-0 py-10 lg:py-11">{children}</main>
       </div>
     </div>
   );

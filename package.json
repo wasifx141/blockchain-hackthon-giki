@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "test:compile": "node scripts/test-compile.mjs",
+    "test:simulation": "node scripts/test-simulation.mjs",
     "postinstall": "prisma generate",
     "db:generate": "prisma generate",
     "db:push": "prisma db push",

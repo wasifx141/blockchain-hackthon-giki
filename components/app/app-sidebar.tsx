@@ -6,14 +6,12 @@ import {
   LayoutDashboard,
   MessageSquareText,
   Rocket,
-  History,
   Settings,
   Plus,
   Sparkles,
   Workflow,
   BookOpen,
   ArrowLeftRight,
-  ShieldCheck,
 } from "lucide-react";
 import {
   Sidebar,
@@ -36,8 +34,6 @@ const items = [
   { title: "Simulation", url: "/simulate", icon: Workflow },
   { title: "Deployments", url: "/deployments", icon: Rocket },
   { title: "Convert", url: "/convert", icon: ArrowLeftRight },
-  { title: "History", url: "/history", icon: History },
-  { title: "Verify", url: "/verify", icon: ShieldCheck },
   { title: "Docs", url: "/docs", icon: BookOpen },
   { title: "Settings", url: "/settings", icon: Settings },
 ] as const;
@@ -51,13 +47,13 @@ export function AppSidebar() {
 
   return (
     <Sidebar collapsible="icon" variant="floating">
-      <SidebarHeader className="h-14 justify-center border-b border-sidebar-border px-4">
-        <Link href="/dashboard" aria-label="ChainPilot home">
+      <SidebarHeader className="h-14 shrink-0 justify-center border-b border-sidebar-border px-4 py-0">
+        <Link href="/dashboard" aria-label="ChainPilot home" className="flex items-center">
           <Logo hideText={collapsed} />
         </Link>
       </SidebarHeader>
-      <SidebarContent className="px-1.5 pt-4">
-        <SidebarGroup>
+      <SidebarContent className="overflow-hidden px-2 pt-3 pb-2">
+        <SidebarGroup className="p-0">
           <SidebarMenu>
             <SidebarMenuItem>
               <SidebarMenuButton
@@ -65,7 +61,6 @@ export function AppSidebar() {
                 tooltip="New deployment"
                 className="bg-primary text-primary-foreground shadow-button hover:bg-primary/90 hover:text-primary-foreground active:bg-primary/90 active:text-primary-foreground"
               >
-                {/* Real deploy flow lives at /deploy (not Lovable fake /deployments/new) */}
                 <Link href="/deploy">
                   <Plus /> <span>New deployment</span>
                 </Link>
@@ -73,8 +68,8 @@ export function AppSidebar() {
             </SidebarMenuItem>
           </SidebarMenu>
         </SidebarGroup>
-        <SidebarGroup>
-          <SidebarGroupLabel className="text-xs">Workspace</SidebarGroupLabel>
+        <SidebarGroup className="p-0 pt-3">
+          <SidebarGroupLabel className="px-2 text-xs">Workspace</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu className="gap-0.5">
               {items.map((item) => (
@@ -95,17 +90,16 @@ export function AppSidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
-      <SidebarFooter className="p-4">
+      <SidebarFooter className="shrink-0 p-3">
         {!collapsed && (
-          <div className="rounded-2xl border glass p-6 shadow-soft">
-            <div className="flex items-center gap-3 text-sm font-medium text-foreground">
-              <Sparkles className="size-4 text-primary" /> Pro trial
+          <div className="rounded-xl border glass px-3.5 py-3 shadow-soft">
+            <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+              <Sparkles className="size-3.5 text-primary" /> Pro trial
             </div>
-            {/* TODO: Connect to real billing / usage API */}
-            <p className="mt-1 text-xs text-muted-foreground">
-              11 of 14 days left. 18 of 25 mainnet deploys used.
+            <p className="mt-1 text-[11px] leading-4 text-muted-foreground">
+              11 of 14 days left · 18 of 25 mainnet deploys
             </p>
-            <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-muted">
+            <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-muted">
               <div className="h-full w-[72%] rounded-full bg-gradient-primary" />
             </div>
           </div>

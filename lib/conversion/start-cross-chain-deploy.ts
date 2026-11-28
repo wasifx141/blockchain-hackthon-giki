@@ -97,6 +97,16 @@ export function startCrossChainDeploy(
     sourceLength: contractSource.length,
   });
 
+  const simulation = record.simulation
+    ? {
+        ...record.simulation,
+        networkName: targetChain?.name ?? record.simulation.networkName,
+        tokenSymbol:
+          targetChain?.nativeCurrency.symbol ??
+          record.simulation.tokenSymbol,
+      }
+    : undefined;
+
   const draft = saveDeployDraft({
     contractSource,
     contractName: record.contractName.trim(),
@@ -104,6 +114,7 @@ export function startCrossChainDeploy(
     summary:
       record.summary?.trim() ||
       `${record.contractName} — same logic converted from chain ${record.chainId} → ${targetChainId}`,
+    ...(simulation ? { simulation } : {}),
     originalDeploymentId: record.id,
     conversionLocked: true,
   });

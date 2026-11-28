@@ -10,10 +10,10 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 
 const NAV = [
-  { href: "/verify", label: "Verify" },
   { href: "/chat", label: "Generate" },
   { href: "/deploy", label: "Deploy" },
   { href: "/dashboard", label: "Dashboard" },
+  { href: "/settings?tab=wallet", label: "Wallet" },
 ] as const;
 
 type AppShellProps = {

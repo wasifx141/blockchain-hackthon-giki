@@ -3,11 +3,23 @@
  * Keep the public chat response stable — the frontend and compile pipeline depend on it.
  */
 
+import type { SimulationModel } from "@/lib/simulation/types";
+
 /** Optional compile-failure feedback from a prior POST /api/compile attempt. */
 export type ChatCompileError = {
   code: string;
   message: string;
   details?: string[];
+  /** Full Solidity the user was trying to deploy. */
+  contractSource?: string;
+  contractName?: string;
+  chainId?: number;
+};
+
+/** Prior user/assistant turns kept when editing or retrying a message. */
+export type ChatPriorMessage = {
+  role: ChatRole;
+  content: string;
 };
 
 /** Body for POST /api/chat */
@@ -26,6 +38,17 @@ export type ChatRequest = {
    * and prior DB messages hydrate the in-memory AI store.
    */
   walletAddress?: string;
+  /**
+   * When editing or retrying, the client sends the kept transcript so the
+   * server replaces history instead of appending a duplicate turn.
+   * Only user/assistant turns; system/error UI lines are omitted.
+   */
+  priorMessages?: ChatPriorMessage[];
+  /**
+   * When true (edit/retry that cuts before the ready contract), clear
+   * lastContract so the model does not revise a discarded draft.
+   */
+  dropLastContract?: boolean;
 };
 
 /**
@@ -39,7 +62,14 @@ export type ChatResponse = {
   contractName?: string;
   chainId?: number;
   summary?: string;
+  /** Animated walkthrough for /simulate; soft-fail if model omits it. */
+  simulation?: SimulationModel;
   sessionId: string;
+  /**
+   * When the client sent walletAddress: true if Neon history was saved,
+   * false if persistence failed (chat reply still succeeded).
+   */
+  historySaved?: boolean;
 };
 
 /**
@@ -53,6 +83,7 @@ export type ModelChatJson = {
   contractName?: string;
   chainId?: number;
   summary?: string;
+  simulation?: SimulationModel;
 };
 
 /** Roles stored in session history (system prompt is not stored). */
@@ -70,6 +101,7 @@ export type SessionContractSnapshot = {
   contractName: string;
   chainId: number;
   summary?: string;
+  simulation?: SimulationModel;
   updatedAt: number;
 };
 

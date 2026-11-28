@@ -17,7 +17,11 @@ import {
   type CompileSuccessResponse,
 } from "@/lib/pipeline/types";
 import { assertSupportedChain } from "@/lib/pipeline/validate-chain";
-import { assertValidSource } from "@/lib/pipeline/validate-source";
+import {
+  assertValidSource,
+  resolvePastedContractName,
+  type SourceValidationMode,
+} from "@/lib/pipeline/validate-source";
 
 function normalizeRequest(input: CompileRequest): CompileRequest {
   return {
@@ -33,6 +37,7 @@ function normalizeRequest(input: CompileRequest): CompileRequest {
  */
 export function runCompilePipeline(
   input: CompileRequest,
+  mode: SourceValidationMode = "strict",
 ): CompileSuccessResponse {
   try {
     if (
@@ -48,10 +53,26 @@ export function runCompilePipeline(
     }
 
     const request = normalizeRequest(input);
+
+    // Pasted files often have a stale name field. Use the contract in the source.
+    const resolved =
+      mode === "pasted"
+        ? resolvePastedContractName(request.source, request.contractName)
+        : {
+            contractName: request.contractName,
+            detected: [] as string[],
+            adjusted: false,
+          };
+    if (mode === "pasted") {
+      request.contractName = resolved.contractName;
+    }
+
     if (!request.contractName) {
       throw new PipelineError(
         "INVALID_BODY",
-        "contractName must be a non-empty string.",
+        resolved.detected.length > 1
+          ? `Several contracts found (${resolved.detected.join(", ")}). Set the contract name to the one you want to deploy.`
+          : "Could not find a deployable contract name in the source.",
       );
     }
 
@@ -65,13 +86,19 @@ export function runCompilePipeline(
       );
     }
 
-    // b) Source validation (OZ imports, dangerous patterns, single contract).
+    // b) Source validation. Chat stays on the strict template; pasted source does not.
     const sourceResult = assertValidSource(
       request.source,
       request.contractName,
+      mode,
     );
 
     const warnings: string[] = [...sourceResult.warnings];
+    if (resolved.adjusted) {
+      warnings.unshift(
+        `Contract name updated to "${request.contractName}" from the pasted source.`,
+      );
+    }
     if (chainResult.warning) {
       // Surface mainnet warning early even before post-checks.
       warnings.push(chainResult.warning);
@@ -84,7 +111,7 @@ export function runCompilePipeline(
     );
 
     // e) Post-compile checks + deploy hints for the wallet UI.
-    const post = postCompileChecks(compiled, chain);
+    const post = postCompileChecks(compiled, chain, mode);
 
     // Deduplicate warnings while preserving order.
     const mergedWarnings = [...warnings, ...post.warnings].filter(

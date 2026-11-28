@@ -2,6 +2,8 @@
  * Deterministic cross-chain conversion (no AI).
  */
 
+import type { SimulationModel } from "@/lib/simulation/types";
+
 export type ConversionErrorCode =
   | "MISSING_SOURCE"
   | "UNSUPPORTED_SOURCE_CHAIN"
@@ -23,6 +25,7 @@ export type StartCrossChainDeployInput = {
     contractName: string;
     source?: string;
     summary?: string;
+    simulation?: SimulationModel;
   };
   targetChainId: number;
 };

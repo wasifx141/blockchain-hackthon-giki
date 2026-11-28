@@ -1,22 +1,29 @@
 "use client";
 
 /**
- * Switch the wallet among UI-enabled supported chains.
- * Mainnet appears only after risk acknowledgment.
+ * Match the connected wallet to the deploy target chain.
+ * Quiet network list — one clear primary action when mismatched.
  */
 import { useCallback, useState } from "react";
+import { Check, Loader2 } from "lucide-react";
 import { useAccount, useChainId, useSwitchChain } from "wagmi";
 
 import { MainnetRiskToggle } from "@/components/mainnet-risk-toggle";
+import { Button } from "@/components/ui/button";
 import {
-  formatSupportedChainsList,
   getSupportedChain,
   getUiEnabledChains,
   isSupportedChain,
 } from "@/lib/chains";
 import { useMainnetRiskAck } from "@/lib/use-mainnet-risk-ack";
+import { cn } from "@/lib/utils";
 
-export function NetworkSwitcher() {
+type NetworkSwitcherProps = {
+  /** Chain the draft will deploy to — wallet must match this. */
+  targetChainId?: number;
+};
+
+export function NetworkSwitcher({ targetChainId }: NetworkSwitcherProps) {
   const { isConnected } = useAccount();
   const chainId = useChainId();
   const { switchChain, isPending, error } = useSwitchChain();
@@ -31,16 +38,19 @@ export function NetworkSwitcher() {
     hydrated ? mainnetRiskAcknowledged : false,
   );
   const current = getSupportedChain(chainId);
+  const target = targetChainId
+    ? getSupportedChain(targetChainId)
+    : undefined;
   const supported = isSupportedChain(chainId);
-  const onEnabledChain =
-    isConnected && enabledChains.some((chain) => chain.id === chainId);
+  const matchesTarget =
+    Boolean(targetChainId) && isConnected && chainId === targetChainId;
 
   const handleSwitch = useCallback(
     (targetId: number) => {
       setLocalError(null);
       if (!switchChain) {
         setLocalError(
-          "Your wallet does not support programmatic chain switching. Add the network manually.",
+          "Your wallet cannot switch networks automatically. Switch manually in the wallet, then come back.",
         );
         return;
       }
@@ -56,81 +66,131 @@ export function NetworkSwitcher() {
     [switchChain],
   );
 
-  const riskToggle = (
-    <MainnetRiskToggle
-      acknowledged={mainnetRiskAcknowledged}
-      hydrated={hydrated}
-      onAcknowledgedChange={setMainnetRiskAcknowledged}
-    />
-  );
-
   if (!isConnected) {
     return (
-      <div className="flex flex-col gap-3">
+      <div className="space-y-2">
         <p className="text-sm text-muted-foreground">
-          Connect a wallet to continue. Supported networks:{" "}
-          {formatSupportedChainsList()}.
+          Connect your wallet in the top bar, then match it to the deploy
+          network.
         </p>
-        {riskToggle}
       </div>
     );
   }
 
   return (
     <div className="flex flex-col gap-4">
-      {riskToggle}
-
-      {onEnabledChain && current && (
-        <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-800 dark:text-emerald-200">
-          Connected to {current.name} (chain ID {current.id}).
-          {current.warning ? ` ${current.warning}` : null}
-        </div>
-      )}
-
-      {isConnected && supported && !onEnabledChain && current && (
-        <div className="flex flex-col gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-900 dark:text-amber-100">
-          <p>
-            You are on {current.name}, but mainnet is locked until you
-            acknowledge the risks above (or switch to a testnet).
+      <div
+        className={cn(
+          "rounded-xl border px-4 py-3 text-sm",
+          matchesTarget
+            ? "border-success/30 bg-success/5 text-foreground"
+            : "border-amber-500/35 bg-amber-500/10 text-foreground",
+        )}
+      >
+        {matchesTarget && target ? (
+          <p className="flex items-start gap-2">
+            <Check className="mt-0.5 size-4 shrink-0 text-success" />
+            <span>
+              Wallet is on <span className="font-medium">{target.name}</span> —
+              ready for this deploy.
+            </span>
           </p>
-        </div>
-      )}
+        ) : target ? (
+          <div className="space-y-3">
+            <p className="leading-6">
+              This contract deploys to{" "}
+              <span className="font-medium">{target.name}</span>. Your wallet is
+              currently on{" "}
+              <span className="font-medium">
+                {current?.name ?? (supported ? `chain ${chainId}` : "an unsupported network")}
+              </span>
+              .
+            </p>
+            <Button
+              type="button"
+              size="sm"
+              className="shadow-button"
+              disabled={isPending}
+              onClick={() => handleSwitch(target.id)}
+            >
+              {isPending ? (
+                <>
+                  <Loader2 className="size-3.5 animate-spin" />
+                  Switching…
+                </>
+              ) : (
+                `Switch wallet to ${target.name}`
+              )}
+            </Button>
+          </div>
+        ) : current ? (
+          <p>
+            Connected to <span className="font-medium">{current.name}</span>.
+          </p>
+        ) : (
+          <p>Unsupported network (ID {chainId || "unknown"}).</p>
+        )}
+      </div>
 
-      {isConnected && !supported && (
-        <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-800 dark:text-red-200">
-          Unsupported chain (ID {chainId || "unknown"}). ChainPilot only
-          supports: {formatSupportedChainsList()}.
-        </div>
-      )}
+      {!mainnetRiskAcknowledged ||
+      target?.requiresRiskAcknowledgement ? (
+        <MainnetRiskToggle
+          acknowledged={mainnetRiskAcknowledged}
+          hydrated={hydrated}
+          onAcknowledgedChange={setMainnetRiskAcknowledged}
+        />
+      ) : null}
 
-      <div className="flex flex-col gap-2">
-        <p className="text-sm font-medium text-foreground">
-          Switch network
+      <div className="space-y-2">
+        <p className="text-xs font-medium text-muted-foreground">
+          Or pick another supported network
         </p>
-        <div className="flex flex-wrap gap-2">
+        <ul className="overflow-hidden rounded-xl border border-border/70">
           {enabledChains.map((chain) => {
             const active = chain.id === chainId;
+            const isTarget = targetChainId === chain.id;
             return (
-              <button
-                key={chain.id}
-                type="button"
-                onClick={() => handleSwitch(chain.id)}
-                disabled={isPending || active}
-                className="inline-flex h-10 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {active
-                  ? `On ${chain.name}`
-                  : isPending
-                    ? "Switching…"
-                    : `Switch to ${chain.name}`}
-              </button>
+              <li key={chain.id} className="border-b border-border/60 last:border-b-0">
+                <button
+                  type="button"
+                  onClick={() => handleSwitch(chain.id)}
+                  disabled={isPending || active}
+                  className={cn(
+                    "flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left text-sm transition-colors",
+                    active
+                      ? "bg-primary/10 text-foreground"
+                      : "text-muted-foreground hover:bg-muted/50 hover:text-foreground",
+                    "disabled:cursor-default",
+                  )}
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span
+                      className={cn(
+                        "size-1.5 shrink-0 rounded-full",
+                        active ? "bg-primary" : "bg-border",
+                      )}
+                    />
+                    <span className="truncate font-medium text-foreground">
+                      {chain.name}
+                    </span>
+                    {isTarget ? (
+                      <span className="rounded-md bg-primary/15 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+                        Deploy target
+                      </span>
+                    ) : null}
+                  </span>
+                  <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
+                    {active ? "Current" : isPending ? "…" : chain.id}
+                  </span>
+                </button>
+              </li>
             );
           })}
-        </div>
+        </ul>
       </div>
 
       {(localError || error) && (
-        <p className="text-sm text-red-600 dark:text-red-400" role="alert">
+        <p className="text-sm text-destructive" role="alert">
           {localError ?? error?.message}
         </p>
       )}

@@ -91,11 +91,14 @@ export async function POST(request: Request) {
       chainId,
       sourceLength: typeof source === "string" ? source.length : 0,
     });
-    const result = runCompilePipeline({
-      source,
-      contractName,
-      chainId,
-    });
+    const result = runCompilePipeline(
+      {
+        source,
+        contractName,
+        chainId,
+      },
+      "pasted",
+    );
     console.info("[POST /api/compile] ok", {
       contractName: result.contractName,
       chainId: result.chainId,

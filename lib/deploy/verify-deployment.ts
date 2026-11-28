@@ -71,13 +71,21 @@ export async function verifyDeployedContract(
   try {
     code = await publicClient.getCode({ address: contractAddress });
   } catch (error) {
+    const raw =
+      error instanceof Error ? error.message : "getCode failed after deploy.";
+    const lower = raw.toLowerCase();
+    const rateLimited =
+      lower.includes("rate limit") ||
+      lower.includes("rate-limited") ||
+      lower.includes("request exceeds defined limit") ||
+      lower.includes("exceeds defined limit") ||
+      lower.includes("429");
     return {
       ok: false,
       code: "INTERNAL_ERROR",
-      message:
-        error instanceof Error
-          ? `getCode failed: ${error.message}`
-          : "getCode failed after deploy.",
+      message: rateLimited
+        ? "RPC rate-limited while verifying bytecode. The transaction may still be on-chain — wait a few seconds and retry Deploy, or check the explorer with your tx hash."
+        : `getCode failed: ${raw}`,
     };
   }
 
@@ -87,6 +95,25 @@ export async function verifyDeployedContract(
       code: "EMPTY_BYTECODE",
       message:
         "getCode returned empty bytecode at the receipt address. Not treating this as deployed.",
+    };
+  }
+
+  const hasOwner = (artifacts.abi as Abi).some(
+    (item) =>
+      item &&
+      typeof item === "object" &&
+      (item as { type?: string; name?: string }).type === "function" &&
+      (item as { name?: string }).name === "owner",
+  );
+
+  // Pasted contracts often have no Ownable. The deploy is still real:
+  // record the wallet that sent the transaction.
+  if (!hasOwner) {
+    return {
+      ok: true,
+      address: contractAddress,
+      txHash,
+      owner: getAddress(expectedOwner),
     };
   }
 

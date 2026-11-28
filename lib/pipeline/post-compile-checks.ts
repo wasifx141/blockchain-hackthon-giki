@@ -11,6 +11,7 @@ import type {
   DeployHints,
 } from "@/lib/pipeline/types";
 import type { SupportedChain } from "@/lib/chains";
+import type { SourceValidationMode } from "@/lib/pipeline/validate-source";
 
 export type PostCompileCheckResult = {
   warnings: string[];
@@ -65,6 +66,7 @@ function bytecodeByteLength(bytecode: string): number {
 export function postCompileChecks(
   compiled: CompileContractResult,
   chain: SupportedChain,
+  mode: SourceValidationMode = "strict",
 ): PostCompileCheckResult {
   const errors: string[] = [];
   const warnings: string[] = [...compiled.warnings];
@@ -95,14 +97,16 @@ export function postCompileChecks(
   const functionNames = new Set(functions.map((f) => f.name));
 
   if (!functionNames.has("owner")) {
-    errors.push(
-      'ABI is missing owner(). Contracts must inherit Ownable and expose owner().',
-    );
+    const message =
+      "ABI is missing owner(). ChainPilot-generated contracts should inherit Ownable.";
+    if (mode === "strict") errors.push(message);
+    else warnings.push(message);
   }
   if (!functionNames.has("pause")) {
-    errors.push(
-      'ABI is missing pause(). Contracts must expose an owner-controlled pause().',
-    );
+    const message =
+      "ABI is missing pause(). ChainPilot-generated contracts should expose pause().";
+    if (mode === "strict") errors.push(message);
+    else warnings.push(message);
   }
   if (!functionNames.has("unpause")) {
     warnings.push(

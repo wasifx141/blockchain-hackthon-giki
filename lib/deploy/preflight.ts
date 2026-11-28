@@ -204,12 +204,13 @@ function extractRevertMessage(error: unknown): string {
     shortMessage?: string;
     message?: string;
     details?: string;
-    cause?: { shortMessage?: string; message?: string };
+    cause?: { shortMessage?: string; message?: string; details?: string };
   };
   return (
     row.shortMessage ||
     row.cause?.shortMessage ||
     row.details ||
+    row.cause?.details ||
     row.message ||
     row.cause?.message ||
     "Simulation failed."
@@ -402,6 +403,17 @@ export function evaluateDeployGates(input: PreflightInput): DeployGateResult[] {
 
 export function allGatesPass(gates: readonly DeployGateResult[]): boolean {
   return gates.length > 0 && gates.every((gate) => gate.ok);
+}
+
+/**
+ * Gates that must pass before leaving the safety-checks stage for Review.
+ * Excludes `immutableAck` — that confirmation lives on the Review screen.
+ */
+export function preReviewGatesPass(
+  gates: readonly DeployGateResult[],
+): boolean {
+  const relevant = gates.filter((gate) => gate.id !== "immutableAck");
+  return relevant.length > 0 && relevant.every((gate) => gate.ok);
 }
 
 export function gateById(

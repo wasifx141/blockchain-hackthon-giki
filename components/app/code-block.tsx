@@ -7,6 +7,18 @@ import { cn } from "@/lib/utils";
 const KW = "\\b(pragma|solidity|import|from|contract|is|function|external|public|private|payable|returns|require|constructor|constant|memory|emit|event|mapping|return)\\b";
 const TYPES = "\\b(uint256|address|bool|string|bytes32|ether)\\b";
 
+function inferLang(filename: string) {
+  const lower = filename.toLowerCase();
+  if (lower.endsWith(".sol")) return "solidity";
+  if (lower.endsWith(".tsx")) return "tsx";
+  if (lower.endsWith(".ts")) return "ts";
+  if (lower.endsWith(".js") || lower.endsWith(".jsx")) return "js";
+  if (lower.endsWith(".json")) return "json";
+  if (lower === "bash" || lower === "sh" || lower === "shell") return "bash";
+  if (lower === "text" || lower === "txt") return "text";
+  return filename || "text";
+}
+
 function highlight(line: string) {
   const ci = line.indexOf("//");
   const code = ci >= 0 ? line.slice(0, ci) : line;
@@ -26,20 +38,34 @@ function highlight(line: string) {
   return parts;
 }
 
-export function CodeBlock({ code, filename = "Contract.sol", className, collapsedLines = 12 }: {
-  code: string; filename?: string; className?: string; collapsedLines?: number;
+export function CodeBlock({
+  code,
+  filename = "Contract.sol",
+  lang,
+  className,
+  collapsedLines = 12,
+}: {
+  code: string;
+  filename?: string;
+  lang?: string;
+  className?: string;
+  collapsedLines?: number;
 }) {
   const [copied, setCopied] = useState(false);
   const lines = code.split("\n");
   const [open, setOpen] = useState(lines.length <= collapsedLines);
   const shown = open ? lines : lines.slice(0, collapsedLines);
+  const language = (lang ?? inferLang(filename)).toLowerCase();
+  const applyHighlight = language === "solidity" || language === "sol";
 
   return (
     <div className={cn("overflow-hidden rounded-2xl border border-ink-border bg-ink", className)}>
       <div className="flex items-center gap-3 border-b border-ink-border bg-ink-border/20 px-4 py-3">
         <FileCode2 className="size-3.5 text-primary" />
         <span className="font-mono text-xs text-ink-foreground">{filename}</span>
-        <span className="rounded-full border border-ink-border px-2 py-px font-mono text-[10px] text-ink-muted">solidity</span>
+        <span className="rounded-full border border-ink-border px-2 py-px font-mono text-[10px] text-ink-muted">
+          {language}
+        </span>
         <span className="ml-auto font-mono text-[10px] text-ink-muted">{lines.length} lines</span>
         <button
           type="button"
@@ -55,7 +81,9 @@ export function CodeBlock({ code, filename = "Contract.sol", className, collapse
           {shown.map((l, idx) => (
             <div key={idx} className="flex px-4 hover:bg-ink-border/20">
               <span className="mr-4 w-5 shrink-0 select-none text-right text-ink-muted/35">{idx + 1}</span>
-              <code className="whitespace-pre">{highlight(l)}</code>
+              <code className="whitespace-pre">
+                {applyHighlight ? highlight(l) : l}
+              </code>
             </div>
           ))}
         </pre>

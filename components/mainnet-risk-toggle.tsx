@@ -2,7 +2,6 @@
 
 /**
  * Explicit opt-in before Avalanche C-Chain (mainnet) appears in the switcher.
- * Controlled by the parent so acknowledgment state stays single-sourced.
  */
 import { getSupportedChain } from "@/lib/chains";
 
@@ -26,27 +25,20 @@ export function MainnetRiskToggle({
   }
 
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-border bg-card px-4 py-3 border-border bg-card">
-      <label className="flex cursor-pointer items-start gap-3 text-sm">
-        <input
-          type="checkbox"
-          className="mt-1 h-4 w-4 accent-amber-600"
-          checked={hydrated ? acknowledged : false}
-          disabled={!hydrated}
-          onChange={(event) => onAcknowledgedChange(event.target.checked)}
-        />
-        <span className="leading-6 text-foreground">
-          I understand the risks of{" "}
-          <span className="font-medium">{mainnet.name}</span> (real{" "}
-          {mainnet.nativeCurrency.symbol}).
-        </span>
-      </label>
-      {mainnet.warning && (
-        <p className="text-xs leading-5 text-amber-800 dark:text-amber-200">
-          {mainnet.warning} Mainnet is hidden from the network switcher until
-          you check this box.
-        </p>
-      )}
-    </div>
+    <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border/70 bg-background/40 px-3.5 py-3 text-sm">
+      <input
+        type="checkbox"
+        className="mt-0.5 h-4 w-4 accent-primary"
+        checked={hydrated ? acknowledged : false}
+        disabled={!hydrated}
+        onChange={(event) => onAcknowledgedChange(event.target.checked)}
+      />
+      <span className="leading-5 text-muted-foreground">
+        Show{" "}
+        <span className="font-medium text-foreground">{mainnet.name}</span>{" "}
+        (uses real {mainnet.nativeCurrency.symbol}). Only needed for mainnet
+        deploys.
+      </span>
+    </label>
   );
 }

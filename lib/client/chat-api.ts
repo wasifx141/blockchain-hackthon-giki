@@ -4,6 +4,7 @@
 
 import type {
   ChatCompileError,
+  ChatPriorMessage,
   ChatRequest,
   ChatResponse,
 } from "@/lib/ai/types";
@@ -258,5 +259,10 @@ export function isChatApiError(value: unknown): value is ChatApiError {
   );
 }
 
-export type { ChatCompileError, ChatRequest, ChatResponse };
+export type {
+  ChatCompileError,
+  ChatPriorMessage,
+  ChatRequest,
+  ChatResponse,
+};
 export type { ChatSessionDetail, ChatSessionSummary };

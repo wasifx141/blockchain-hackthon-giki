@@ -79,6 +79,23 @@ export function findDeployableContracts(source: string): string[] {
   return names;
 }
 
+/**
+ * Pasted files often say ^0.8.0. solc 0.8.24 can compile those.
+ * A pragma pinned below 0.8.24 (for example 0.8.17) cannot.
+ */
+function pragmaCompilableBy0824(source: string): boolean {
+  if (pragmaAllows084OrHigher(source)) return true;
+  const match = /pragma\s+solidity\s+([^;]+);/i.exec(source);
+  if (!match) return false;
+  const spec = match[1].trim();
+  const caret = /^\^0\.8\.(\d+)$/.exec(spec);
+  if (caret) return Number(caret[1]) <= 24;
+  if (/^>=\s*0\.8\.\d+/.test(spec) && !/<\s*0\.8\.(2[5-9]|[3-9]\d)/.test(spec)) {
+    return true;
+  }
+  return false;
+}
+
 function pragmaAllows084OrHigher(source: string): boolean {
   const pragmaRe = /pragma\s+solidity\s+([^;]+);/i;
   const match = pragmaRe.exec(source);
@@ -116,12 +133,37 @@ function pragmaAllows084OrHigher(source: string): boolean {
   return false;
 }
 
+export type SourceValidationMode = "strict" | "pasted";
+
+/**
+ * Pick the contract a pasted file should deploy.
+ * One contract in the file wins over a stale or partial name field.
+ */
+export function resolvePastedContractName(
+  source: string,
+  hintedName: string,
+): { contractName: string; detected: string[]; adjusted: boolean } {
+  const { source: normalized } = stripMarkdownFences(source);
+  const detected = findDeployableContracts(normalized);
+  const hinted = hintedName.trim();
+  if (detected.length === 1 && detected[0] !== hinted) {
+    return { contractName: detected[0]!, detected, adjusted: true };
+  }
+  if (hinted && detected.includes(hinted)) {
+    return { contractName: hinted, detected, adjusted: false };
+  }
+  return { contractName: hinted, detected, adjusted: false };
+}
+
 /**
  * Validate user Solidity before compilation.
+ * `strict` is the chat-generated template (Ownable / Pausable / ReentrancyGuard).
+ * `pasted` accepts Solidity copied from elsewhere, as long as this compiler can build it.
  */
 export function validateSource(
   source: string,
   contractName: string,
+  mode: SourceValidationMode = "strict",
 ): ValidateSourceResult {
   const errors: string[] = [];
   const warnings: string[] = [];
@@ -166,28 +208,37 @@ export function validateSource(
 
   if (!/pragma\s+solidity\s+/i.test(normalizedSource)) {
     errors.push("Missing `pragma solidity` directive.");
-  } else if (!pragmaAllows084OrHigher(normalizedSource)) {
+  } else if (mode === "strict" && !pragmaAllows084OrHigher(normalizedSource)) {
     errors.push(
       "pragma solidity must allow 0.8.20 or higher (project compiles with 0.8.24). Prefer `pragma solidity ^0.8.24;`.",
     );
+  } else if (mode === "pasted" && !pragmaCompilableBy0824(normalizedSource)) {
+    errors.push(
+      "pragma solidity does not include 0.8.24, which is the compiler ChainPilot uses. Fix in chat can bump it to ^0.8.24.",
+    );
   }
 
-  // Required OpenZeppelin imports (path must appear; named import form is fine).
-  for (const required of REQUIRED_OZ_IMPORTS) {
-    if (!normalizedSource.includes(required)) {
-      errors.push(`Missing required OpenZeppelin import path: ${required}`);
+  if (mode === "strict") {
+    for (const required of REQUIRED_OZ_IMPORTS) {
+      if (!normalizedSource.includes(required)) {
+        errors.push(`Missing required OpenZeppelin import path: ${required}`);
+      }
     }
-  }
-
-  // Inheritance mentions (soft-hard: require identifiers appear in contract header area).
-  if (!/\bis\s+[^{]*\bOwnable\b/.test(normalizedSource)) {
-    errors.push("Contract must inherit OpenZeppelin Ownable.");
-  }
-  if (!/\bis\s+[^{]*\bPausable\b/.test(normalizedSource)) {
-    errors.push("Contract must inherit OpenZeppelin Pausable.");
-  }
-  if (!/\bis\s+[^{]*\bReentrancyGuard\b/.test(normalizedSource)) {
-    errors.push("Contract must inherit OpenZeppelin ReentrancyGuard.");
+    if (!/\bis\s+[^{]*\bOwnable\b/.test(normalizedSource)) {
+      errors.push("Contract must inherit OpenZeppelin Ownable.");
+    }
+    if (!/\bis\s+[^{]*\bPausable\b/.test(normalizedSource)) {
+      errors.push("Contract must inherit OpenZeppelin Pausable.");
+    }
+    if (!/\bis\s+[^{]*\bReentrancyGuard\b/.test(normalizedSource)) {
+      errors.push("Contract must inherit OpenZeppelin ReentrancyGuard.");
+    }
+  } else {
+    if (!/\bis\s+[^{]*\bOwnable\b/.test(normalizedSource)) {
+      warnings.push(
+        "Pasted contract does not inherit Ownable. It can still deploy. Fix in chat can add an owner if you want one.",
+      );
+    }
   }
 
   // Forbidden dangerous patterns.
@@ -221,13 +272,25 @@ export function validateSource(
     errors.push(
       "No deployable `contract` found. Define exactly one non-abstract contract.",
     );
-  } else if (deployable.length > 1) {
+  } else if (deployable.length > 1 && !deployable.includes(trimmedName)) {
     errors.push(
-      `Multiple contracts found (${deployable.join(", ")}). Provide exactly one deployable contract in the file.`,
+      `Several contracts found (${deployable.join(", ")}). Set the contract name to the one you want to deploy.`,
     );
-  } else if (deployable[0] !== trimmedName) {
+  } else if (
+    mode === "strict" &&
+    deployable.length === 1 &&
+    deployable[0] !== trimmedName
+  ) {
     errors.push(
       `contractName "${trimmedName}" does not match the deployable contract "${deployable[0]}".`,
+    );
+  } else if (
+    mode === "pasted" &&
+    deployable.length === 1 &&
+    deployable[0] !== trimmedName
+  ) {
+    warnings.push(
+      `Using contract "${deployable[0]}" from the source instead of "${trimmedName}".`,
     );
   }
 
@@ -260,9 +323,12 @@ export function validateSource(
     ) ?? [];
   for (const header of withdrawLike) {
     if (/\bwhenNotPaused\b/.test(header)) {
-      errors.push(
-        `Exit function appears gated by whenNotPaused (${header.slice(0, 48)}…). Withdraw/refund/claim must remain callable while paused.`,
-      );
+      const message = `Exit function appears gated by whenNotPaused (${header.slice(0, 48)}…). Withdraw/refund/claim must remain callable while paused.`;
+      if (mode === "strict") {
+        errors.push(message);
+      } else {
+        warnings.push(message);
+      }
     }
   }
 
@@ -280,8 +346,9 @@ export function validateSource(
 export function assertValidSource(
   source: string,
   contractName: string,
+  mode: SourceValidationMode = "strict",
 ): ValidateSourceResult {
-  const result = validateSource(source, contractName);
+  const result = validateSource(source, contractName, mode);
   if (!result.valid) {
     throw new PipelineError(
       "VALIDATION_FAILED",

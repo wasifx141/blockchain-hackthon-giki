@@ -52,10 +52,45 @@ function truncateDetails(details: string[] | undefined, max = 8): string[] {
 }
 
 function formatCompileErrorNote(error: ChatCompileError): string {
-  const details = truncateDetails(error.details);
+  const details = truncateDetails(error.details, 12);
   const detailBlock =
     details.length > 0 ? `\nDetails:\n- ${details.join("\n- ")}` : "";
-  return `Compile failed (${error.code}): ${error.message}${detailBlock}\nPlease fix the contract and return updated JSON.`;
+  const name = error.contractName?.trim() || "(unknown)";
+  const chain =
+    typeof error.chainId === "number" ? String(error.chainId) : "(unknown)";
+  const sourceBlock = error.contractSource?.trim()
+    ? `\nFull contract the user pasted or was deploying (contractName=${name}, chainId=${chain}):\n\`\`\`solidity\n${error.contractSource.trim()}\n\`\`\``
+    : "";
+  return `Compile/validation failed (${error.code}): ${error.message}${detailBlock}${sourceBlock}\nRewrite this contract so it compiles and deploys. Keep the user's behavior (names, prices, quantities, functions). Return updated JSON with readyToCompile=true.`;
+}
+
+/** Dashboard → external LLM → Chat handoff (and similar pastes). */
+function looksLikeStructuredRequirements(message: string): boolean {
+  const text = message.trim();
+  if (!text) {
+    return false;
+  }
+  if (/finalized contract requirements from an external LLM/i.test(text)) {
+    return true;
+  }
+  if (/##\s*ChainPilot contract requirements/i.test(text)) {
+    return true;
+  }
+  const hasPurpose = /\*\*Purpose:\*\*/i.test(text);
+  const hasChain = /\*\*Target chain:\*\*/i.test(text);
+  const hasRoles = /\*\*Roles:\*\*/i.test(text);
+  return hasPurpose && hasChain && hasRoles;
+}
+
+function formatRequirementsNote(): string {
+  return [
+    "Structured requirements handoff:",
+    "Treat the checklist in the user message as completed interview answers.",
+    "Do not re-ask fields that are already filled (not TBD).",
+    "Ask only about remaining TBD/blank critical fields.",
+    "When purpose, roles, pause behavior, and a supported chain are known (plus quantities/price when relevant), confirm in 1–2 sentences and return readyToCompile=true with full contractSource, contractName, chainId, summary, and simulation.",
+    "Ignore any Solidity the external LLM included; regenerate under ChainPilot hard rules.",
+  ].join("\n");
 }
 
 function buildUserContent(
@@ -69,7 +104,16 @@ function buildUserContent(
     parts.push(formatCompileErrorNote(compileError));
   }
 
-  if (lastContract && /update|change|modify|add |fix|revise/i.test(message)) {
+  if (!compileError && looksLikeStructuredRequirements(message)) {
+    parts.push(formatRequirementsNote());
+  }
+
+  if (
+    lastContract &&
+    !compileError?.contractSource &&
+    !looksLikeStructuredRequirements(message) &&
+    /update|change|modify|add |fix|revise|paste|error/i.test(message)
+  ) {
     parts.push(
       [
         "Prior contract to revise:",
@@ -148,12 +192,14 @@ function publicResponse(
   const contractName = overrides?.contractName ?? model.contractName;
   const chainId = overrides?.chainId ?? model.chainId;
   const summary = overrides?.summary ?? model.summary;
+  const simulation = overrides?.simulation ?? model.simulation;
 
   if (response.readyToCompile) {
     if (contractSource) response.contractSource = contractSource;
     if (contractName) response.contractName = contractName;
     if (chainId !== undefined) response.chainId = chainId;
     if (summary) response.summary = summary;
+    if (simulation) response.simulation = simulation;
   }
 
   return response;
@@ -263,7 +309,7 @@ function correctionUserMessage(
     `Failure: ${failure.reason}`,
     ...failure.details.map((d) => `- ${d}`),
     `Prior contractName=${priorName}, chainId=${priorChain}.`,
-    "If the chain is unsupported, set readyToCompile=false and explain. Otherwise fix the Solidity and set readyToCompile=true.",
+    "If the chain is unsupported, set readyToCompile=false and explain. Otherwise fix the Solidity, set readyToCompile=true, and include a valid simulation object that matches the contract.",
   ].join("\n");
 }
 
@@ -284,6 +330,20 @@ export async function runChat(input: ChatRequest): Promise<ChatResponse> {
   const sessionId = input.sessionId.trim();
   const store = getChatSessionStore();
   const session = store.getOrCreate(sessionId);
+
+  // Edit / retry: replace rolling history with the kept turns before this message.
+  if (input.priorMessages !== undefined) {
+    store.replaceMessages(
+      sessionId,
+      input.priorMessages.map((m) => ({
+        role: m.role,
+        content: m.content,
+      })),
+    );
+  }
+  if (input.dropLastContract) {
+    store.clearLastContract(sessionId);
+  }
 
   const userContent = buildUserContent(
     input.message,
@@ -379,12 +439,22 @@ export async function runChat(input: ChatRequest): Promise<ChatResponse> {
     }
   }
 
-  // Gate passed
+  // Gate passed — align simulation identity with gated contract when present.
+  const summary = gate.summary ?? model.summary;
+  const simulation = model.simulation
+    ? {
+        ...model.simulation,
+        contractName: gate.contractName,
+        ...(summary ? { summary } : {}),
+      }
+    : undefined;
+
   store.setLastContract(sessionId, {
     contractSource: gate.contractSource,
     contractName: gate.contractName,
     chainId: gate.chainId,
-    summary: gate.summary,
+    ...(summary ? { summary } : {}),
+    ...(simulation ? { simulation } : {}),
   });
 
   const ready: ModelChatJson = {
@@ -393,7 +463,8 @@ export async function runChat(input: ChatRequest): Promise<ChatResponse> {
     contractSource: gate.contractSource,
     contractName: gate.contractName,
     chainId: gate.chainId,
-    summary: gate.summary ?? model.summary,
+    ...(summary ? { summary } : {}),
+    ...(simulation ? { simulation } : {}),
   };
 
   store.appendMessage(sessionId, "assistant", JSON.stringify(ready));

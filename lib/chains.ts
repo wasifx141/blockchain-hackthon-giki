@@ -16,7 +16,10 @@ export type SupportedChainExplorer = {
 export type SupportedChain = {
   id: number;
   name: string;
+  /** Primary RPC (also first entry of rpcUrls). */
   rpcUrl: string;
+  /** Primary + public backups for wagmi/viem fallback transport. */
+  rpcUrls: readonly string[];
   explorer: SupportedChainExplorer;
   nativeCurrency: {
     name: string;
@@ -32,17 +35,73 @@ export type SupportedChain = {
   requiresRiskAcknowledgement: boolean;
 };
 
-const FUJI_RPC_DEFAULT = "https://api.avax-test.network/ext/bc/C/rpc";
+// PublicNode + dRPC answer Fuji reads. The official api.avax-test.network
+// endpoint is Cloudflare-rate-limited (HTTP 429) under normal deploy traffic,
+// so it is only a last resort — never the primary.
+const FUJI_RPC_DEFAULT =
+  "https://avalanche-fuji-c-chain-rpc.publicnode.com";
+const FUJI_RPC_OFFICIAL = "https://api.avax-test.network/ext/bc/C/rpc";
 const AVALANCHE_RPC_DEFAULT = "https://api.avax.network/ext/bc/C/rpc";
 const SEPOLIA_RPC_DEFAULT = "https://ethereum-sepolia-rpc.publicnode.com";
 const BASE_SEPOLIA_RPC_DEFAULT = "https://sepolia.base.org";
 
+const FUJI_RPC_FALLBACKS = [
+  "https://avalanche-fuji.drpc.org",
+  FUJI_RPC_OFFICIAL,
+] as const;
+
+const AVALANCHE_RPC_FALLBACKS = [
+  "https://avalanche-c-chain-rpc.publicnode.com",
+  "https://rpc.ankr.com/avalanche",
+] as const;
+
+const SEPOLIA_RPC_FALLBACKS = [
+  "https://rpc.sepolia.org",
+  "https://1rpc.io/sepolia",
+] as const;
+
+const BASE_SEPOLIA_RPC_FALLBACKS = [
+  "https://base-sepolia-rpc.publicnode.com",
+  "https://1rpc.io/base-sepolia",
+] as const;
+
 function resolveRpcUrl(
   envValue: string | undefined,
   fallback: string,
+  options?: { ignore?: readonly string[] },
 ): string {
   const trimmed = envValue?.trim();
-  return trimmed && trimmed.length > 0 ? trimmed : fallback;
+  if (!trimmed) return fallback;
+  // A copied public default that is currently unusable must not override
+  // the healthy endpoint. A private Alchemy/Infura/Ankr URL still wins.
+  if (options?.ignore?.includes(trimmed)) return fallback;
+  return trimmed;
+}
+
+function uniqueRpcUrls(primary: string, backups: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const url of [primary, ...backups]) {
+    const trimmed = url.trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    out.push(trimmed);
+  }
+  return out;
+}
+
+function defineChain(
+  entry: Omit<SupportedChain, "rpcUrl" | "rpcUrls"> & {
+    rpcUrl: string;
+    rpcFallbacks: readonly string[];
+  },
+): SupportedChain {
+  const { rpcFallbacks, rpcUrl, ...rest } = entry;
+  return {
+    ...rest,
+    rpcUrl,
+    rpcUrls: uniqueRpcUrls(rpcUrl, rpcFallbacks),
+  };
 }
 
 /**
@@ -50,13 +109,15 @@ function resolveRpcUrl(
  * Unsupported chains must be refused explicitly.
  */
 export const SUPPORTED_CHAINS: readonly SupportedChain[] = [
-  {
+  defineChain({
     id: 43_113,
     name: "Avalanche Fuji Testnet",
     rpcUrl: resolveRpcUrl(
       process.env.NEXT_PUBLIC_FUJI_RPC_URL,
       FUJI_RPC_DEFAULT,
+      { ignore: [FUJI_RPC_OFFICIAL] },
     ),
+    rpcFallbacks: FUJI_RPC_FALLBACKS,
     explorer: {
       name: "SnowTrace Fuji",
       url: "https://testnet.snowtrace.io",
@@ -70,14 +131,15 @@ export const SUPPORTED_CHAINS: readonly SupportedChain[] = [
     faucetUrl: "https://faucet.avax.network/",
     warning: null,
     requiresRiskAcknowledgement: false,
-  },
-  {
+  }),
+  defineChain({
     id: 11_155_111,
     name: "Ethereum Sepolia",
     rpcUrl: resolveRpcUrl(
       process.env.NEXT_PUBLIC_SEPOLIA_RPC_URL,
       SEPOLIA_RPC_DEFAULT,
     ),
+    rpcFallbacks: SEPOLIA_RPC_FALLBACKS,
     explorer: {
       name: "Etherscan Sepolia",
       url: "https://sepolia.etherscan.io",
@@ -91,14 +153,15 @@ export const SUPPORTED_CHAINS: readonly SupportedChain[] = [
     faucetUrl: "https://www.alchemy.com/faucets/ethereum-sepolia",
     warning: null,
     requiresRiskAcknowledgement: false,
-  },
-  {
+  }),
+  defineChain({
     id: 84_532,
     name: "Base Sepolia",
     rpcUrl: resolveRpcUrl(
       process.env.NEXT_PUBLIC_BASE_SEPOLIA_RPC_URL,
       BASE_SEPOLIA_RPC_DEFAULT,
     ),
+    rpcFallbacks: BASE_SEPOLIA_RPC_FALLBACKS,
     explorer: {
       name: "BaseScan Sepolia",
       url: "https://sepolia.basescan.org",
@@ -112,14 +175,15 @@ export const SUPPORTED_CHAINS: readonly SupportedChain[] = [
     faucetUrl: "https://www.alchemy.com/faucets/base-sepolia",
     warning: null,
     requiresRiskAcknowledgement: false,
-  },
-  {
+  }),
+  defineChain({
     id: 43_114,
     name: "Avalanche C-Chain",
     rpcUrl: resolveRpcUrl(
       process.env.NEXT_PUBLIC_AVALANCHE_RPC_URL,
       AVALANCHE_RPC_DEFAULT,
     ),
+    rpcFallbacks: AVALANCHE_RPC_FALLBACKS,
     explorer: {
       name: "SnowTrace",
       url: "https://snowtrace.io",
@@ -134,8 +198,8 @@ export const SUPPORTED_CHAINS: readonly SupportedChain[] = [
     warning:
       "Mainnet uses real AVAX. Deployments and transactions spend real funds and are irreversible.",
     requiresRiskAcknowledgement: true,
-  },
-] as const;
+  }),
+];
 
 export function getSupportedChains(): readonly SupportedChain[] {
   return SUPPORTED_CHAINS;

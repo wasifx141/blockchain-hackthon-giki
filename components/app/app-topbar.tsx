@@ -1,15 +1,12 @@
 "use client";
 
-import { ThemeToggle } from "./theme-toggle";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ConnectButton } from "@rainbow-me/rainbowkit";
 import {
-  Search,
-  Bell,
   ChevronDown,
   User,
-  CreditCard,
+  Wallet as WalletIcon,
   LogOut,
   ChevronRight,
 } from "lucide-react";
@@ -42,9 +39,7 @@ const titles: Record<string, string> = {
   deployments: "Deployments",
   deploy: "Deploy",
   convert: "Convert",
-  history: "History",
   settings: "Settings",
-  verify: "Verify",
   new: "New deployment",
 };
 
@@ -112,35 +107,14 @@ export function AppTopbar() {
         </nav>
 
         <div className="ml-auto flex items-center gap-2">
-          {/* TODO: Connect command palette / search */}
-          <button
-            type="button"
-            className="hidden h-8 items-center gap-3 rounded-full border px-4 text-xs text-muted-foreground transition-colors hover:border-primary/30 hover:text-foreground md:inline-flex"
-          >
-            <Search className="size-3.5" /> Search
-            <kbd className="ml-3 font-mono text-[10px] text-muted-foreground/70">
-              ⌘K
-            </kbd>
-          </button>
-          <ThemeToggle />
-          {/* TODO: Connect to real notifications */}
-          <button
-            type="button"
-            aria-label="Notifications"
-            className="relative grid size-8 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-          >
-            <Bell className="size-4" />
-            <span className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-primary ring-2 ring-background" />
-          </button>
-          <div className="mx-1 hidden h-5 w-px bg-border sm:block" />
-          <div className="flex items-center gap-1 rounded-full border bg-card/60 p-0.5">
+          {isConnected ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
                   aria-label="Network"
-                  disabled={!isConnected || isPending}
-                  className="hidden h-7 items-center gap-2 rounded-full pl-1.5 pr-3 text-xs text-foreground transition-colors hover:bg-accent disabled:opacity-50 sm:inline-flex"
+                  disabled={isPending}
+                  className="hidden h-8 items-center gap-2 rounded-full border bg-card/60 pl-1.5 pr-3 text-xs text-foreground transition-colors hover:bg-accent disabled:opacity-50 sm:inline-flex"
                 >
                   <span
                     className={cn(
@@ -150,7 +124,7 @@ export function AppTopbar() {
                     {(current?.nativeCurrency.symbol ?? "?").slice(0, 3)}
                   </span>
                   <span className="max-w-[9rem] truncate">
-                    {current?.name ?? (isConnected ? "Unsupported" : "Network")}
+                    {current?.name ?? "Unsupported"}
                   </span>
                   <ChevronDown className="size-3 text-muted-foreground" />
                 </button>
@@ -186,48 +160,38 @@ export function AppTopbar() {
                 ) : null}
               </DropdownMenuContent>
             </DropdownMenu>
-            <span className="mx-0.5 hidden h-4 w-px bg-border sm:block" />
-            {/* Real wallet — keeps existing wagmi/RainbowKit stack */}
-            <div className="[&_button]:!h-7 [&_button]:!rounded-full [&_button]:!text-xs">
-              <ConnectButton
-                showBalance={false}
-                chainStatus="none"
-                accountStatus={{
-                  smallScreen: "avatar",
-                  largeScreen: "address",
-                }}
-              />
-            </div>
+          ) : null}
+
+          <div className="[&_button]:!h-8 [&_button]:!rounded-full [&_button]:!text-xs">
+            <ConnectButton
+              showBalance={false}
+              chainStatus="none"
+              accountStatus={{
+                smallScreen: "avatar",
+                largeScreen: "address",
+              }}
+            />
           </div>
+
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
                 aria-label="Account"
-                className="ml-1 grid size-8 place-items-center rounded-full bg-gradient-primary text-[11px] font-semibold text-primary-foreground"
+                className="grid size-8 place-items-center rounded-full border bg-card text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
               >
-                CP
+                <User className="size-3.5" />
               </button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56">
-              <DropdownMenuLabel className="font-normal">
-                <div className="text-sm font-medium text-foreground">
-                  ChainPilot
-                </div>
-                <div className="text-xs text-muted-foreground">
-                  {/* TODO: Replace with real auth profile when available */}
-                  Wallet-based identity
-                </div>
-              </DropdownMenuLabel>
-              <DropdownMenuSeparator />
+            <DropdownMenuContent align="end" className="w-48">
               <DropdownMenuItem asChild>
-                <Link href="/settings">
+                <Link href="/settings?tab=profile">
                   <User /> Profile
                 </Link>
               </DropdownMenuItem>
               <DropdownMenuItem asChild>
-                <Link href="/settings">
-                  <CreditCard /> Billing
+                <Link href="/settings?tab=wallet">
+                  <WalletIcon /> Wallet
                 </Link>
               </DropdownMenuItem>
               <DropdownMenuSeparator />

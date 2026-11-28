@@ -2,14 +2,17 @@
 
 /**
  * AI contract chat UI — POST /api/chat + Neon history when wallet is connected.
+ * Transcript persists across workspace navigation; copy / edit / retry like ChatGPT.
  */
 import Link from "next/link";
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
   useTransition,
   type FormEvent,
+  type ReactNode,
 } from "react";
 import {
   ArrowUp,
@@ -22,11 +25,16 @@ import {
   Rocket,
   ShieldCheck,
   Trash2,
+  Copy,
+  Check,
+  Pencil,
+  RotateCcw,
 } from "lucide-react";
 import { useAccount } from "wagmi";
 
 import { CodeBlock } from "@/components/app/code-block";
 import { LogoMark } from "@/components/app/logo";
+import { RequirementsPromptDialog } from "@/components/requirements-prompt-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -43,11 +51,20 @@ import {
   isChatApiError,
   postChat,
   type ChatCompileError,
+  type ChatPriorMessage,
   type ChatResponse,
   type ChatSessionSummary,
 } from "@/lib/client/chat-api";
 import {
+  type ChatUiMessage,
+  clearChatTranscript,
+  loadChatTranscript,
+  saveChatTranscript,
+} from "@/lib/client/chat-transcript";
+import {
   consumePendingCompileError,
+  consumePendingRequirements,
+  formatRequirementsChatMessage,
   getOrCreateChatSessionId,
   resetChatSessionId,
   saveDeployDraft,
@@ -56,10 +73,14 @@ import {
 import { getSupportedChain } from "@/lib/chains";
 import { cn } from "@/lib/utils";
 
-type UiMessage = {
-  id: string;
-  role: "user" | "assistant" | "system";
-  content: string;
+type UiMessage = ChatUiMessage;
+
+type SendTurnOptions = {
+  compileError?: ChatCompileError;
+  /** Messages to keep before this user turn (edit / retry). */
+  priorUiMessages?: UiMessage[];
+  /** When true, clear server lastContract for this rewrite. */
+  dropLastContract?: boolean;
 };
 
 function newId(): string {
@@ -78,15 +99,98 @@ function formatRelativeTime(ts: number): string {
   return new Date(ts).toLocaleDateString();
 }
 
+function toPriorMessages(messages: UiMessage[]): ChatPriorMessage[] {
+  return messages
+    .filter(
+      (m): m is UiMessage & { role: "user" | "assistant" } =>
+        m.role === "user" || m.role === "assistant",
+    )
+    .map((m) => ({ role: m.role, content: m.content }));
+}
+
 const suggestions = [
-  { icon: Coins, text: "ERC-20 tip jar on Fuji with owner withdraw and pause" },
-  { icon: Image, text: "NFT membership pass with max supply and royalties" },
-  { icon: Users, text: "Split payments between 3 collaborators" },
-  { icon: Lock, text: "Token vesting with a 12-month cliff" },
+  {
+    icon: Coins,
+    label: "Tip jar",
+    text: "ERC-20 tip jar on Fuji with owner withdraw and pause",
+  },
+  {
+    icon: Image,
+    label: "NFT pass",
+    text: "NFT membership pass with max supply and royalties",
+  },
+  {
+    icon: Users,
+    label: "Payment split",
+    text: "Split payments between 3 collaborators",
+  },
+  {
+    icon: Lock,
+    label: "Vesting",
+    text: "Token vesting with a 12-month cliff",
+  },
 ];
 
 const WELCOME =
-  "Describe the contract you want on Avalanche Fuji (or mainnet if unlocked). ChainPilot asks only what it needs, then generates Ownable / Pausable / ReentrancyGuard Solidity ready for compile + wallet deploy.";
+  "Describe the contract. I'll ask for supply, price, roles, and chain — then write Solidity. Networks: Fuji, Sepolia, Base Sepolia, Avalanche C-Chain.";
+
+const INTERRUPTED =
+  "The reply was interrupted when you left Chat. Retry to send that message again.";
+
+function welcomeMessages(): UiMessage[] {
+  return [{ id: "welcome", role: "system", content: WELCOME }];
+}
+
+function readInitialState(): {
+  sessionId: string;
+  messages: UiMessage[];
+  latestReady: ChatResponse | null;
+  input: string;
+} {
+  if (typeof window === "undefined") {
+    return {
+      sessionId: "",
+      messages: welcomeMessages(),
+      latestReady: null,
+      input: "",
+    };
+  }
+  const id = getOrCreateChatSessionId();
+  const snap = loadChatTranscript(id);
+  if (snap && snap.messages.length > 0) {
+    let nextMessages = snap.messages;
+    if (snap.pending) {
+      const last = nextMessages[nextMessages.length - 1];
+      const alreadyInterrupted =
+        last?.role === "error" && last.content.includes("interrupted");
+      if (!alreadyInterrupted) {
+        nextMessages = [
+          ...nextMessages,
+          { id: newId(), role: "error", content: INTERRUPTED },
+        ];
+      }
+      saveChatTranscript({
+        sessionId: id,
+        messages: nextMessages,
+        latestReady: snap.latestReady,
+        input: snap.input,
+        pending: false,
+      });
+    }
+    return {
+      sessionId: id,
+      messages: nextMessages,
+      latestReady: snap.latestReady,
+      input: snap.input,
+    };
+  }
+  return {
+    sessionId: id,
+    messages: welcomeMessages(),
+    latestReady: null,
+    input: "",
+  };
+}
 
 function ReadyToCompileCard({ response }: { response: ChatResponse }) {
   const chain = getSupportedChain(response.chainId ?? -1);
@@ -133,19 +237,68 @@ function ReadyToCompileCard({ response }: { response: ChatResponse }) {
   );
 }
 
+function MessageActionButton({
+  label,
+  onClick,
+  disabled,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      disabled={disabled}
+      onClick={onClick}
+      className="inline-flex size-7 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+    >
+      {children}
+    </button>
+  );
+}
+
+function CopyButton({
+  text,
+  disabled,
+}: {
+  text: string;
+  disabled?: boolean;
+}) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <MessageActionButton
+      label={copied ? "Copied" : "Copy"}
+      disabled={disabled}
+      onClick={() => {
+        void navigator.clipboard?.writeText(text).then(() => {
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1500);
+        });
+      }}
+    >
+      {copied ? (
+        <Check className="size-3.5 text-success" />
+      ) : (
+        <Copy className="size-3.5" />
+      )}
+    </MessageActionButton>
+  );
+}
+
 export function ChatPanel() {
   const { address, isConnected } = useAccount();
-  const [sessionId, setSessionId] = useState<string>("");
-  const [input, setInput] = useState("");
-  const [messages, setMessages] = useState<UiMessage[]>([
-    {
-      id: "welcome",
-      role: "system",
-      content: WELCOME,
-    },
-  ]);
-  const [latestReady, setLatestReady] = useState<ChatResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [initial] = useState(readInitialState);
+  const [sessionId, setSessionId] = useState<string>(initial.sessionId);
+  const [input, setInput] = useState(initial.input);
+  const [messages, setMessages] = useState<UiMessage[]>(initial.messages);
+  const [latestReady, setLatestReady] = useState<ChatResponse | null>(
+    initial.latestReady,
+  );
   const [isPending, startTransition] = useTransition();
   const [busy, setBusy] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -155,12 +308,74 @@ export function ChatPanel() {
     [],
   );
   const [historyBusyId, setHistoryBusyId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState("");
+  const [historySaveWarning, setHistorySaveWarning] = useState<string | null>(
+    null,
+  );
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const pendingErrorHandled = useRef(false);
+  const pendingRequirementsHandled = useRef(false);
+  const hydratedRef = useRef(false);
+  const busyRef = useRef(false);
+  const stateRef = useRef({
+    sessionId: initial.sessionId,
+    messages: initial.messages,
+    latestReady: initial.latestReady,
+    input: initial.input,
+  });
 
+  // Keep refs in sync for unmount / async saves.
+  stateRef.current = { sessionId, messages, latestReady, input };
+  busyRef.current = busy;
+
+  const persistSnapshot = useCallback(
+    (overrides?: {
+      sessionId?: string;
+      messages?: UiMessage[];
+      latestReady?: ChatResponse | null;
+      input?: string;
+      pending?: boolean;
+    }) => {
+      const id = (overrides?.sessionId ?? stateRef.current.sessionId).trim();
+      if (!id) return;
+      saveChatTranscript({
+        sessionId: id,
+        messages: overrides?.messages ?? stateRef.current.messages,
+        latestReady:
+          overrides?.latestReady !== undefined
+            ? overrides.latestReady
+            : stateRef.current.latestReady,
+        input: overrides?.input ?? stateRef.current.input,
+        pending: overrides?.pending ?? busyRef.current,
+      });
+    },
+    [],
+  );
+
+  // Mark hydrated after first paint so the persist effect can run.
   useEffect(() => {
-    setSessionId(getOrCreateChatSessionId());
-  }, []);
+    if (!sessionId) {
+      const id = getOrCreateChatSessionId();
+      setSessionId(id);
+    }
+    hydratedRef.current = true;
+  }, [sessionId]);
+
+  // Persist on every meaningful change after hydrate.
+  useEffect(() => {
+    if (!hydratedRef.current || !sessionId) return;
+    persistSnapshot();
+  }, [sessionId, messages, latestReady, input, busy, persistSnapshot]);
+
+  // On unmount, mark pending if a request is in flight.
+  useEffect(() => {
+    return () => {
+      if (busyRef.current && stateRef.current.sessionId) {
+        persistSnapshot({ pending: true });
+      }
+    };
+  }, [persistSnapshot]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -206,6 +421,149 @@ export function ChatPanel() {
     return () => controller.abort();
   }, [historyOpen, isConnected, address]);
 
+  const sendTurn = useCallback(
+    async (message: string, options?: SendTurnOptions) => {
+      const activeSession = stateRef.current.sessionId;
+      if (!activeSession || !message.trim() || busyRef.current) {
+        return;
+      }
+
+      const userText = message.trim();
+      const priorUi = options?.priorUiMessages;
+      const baseMessages =
+        priorUi !== undefined ? priorUi : stateRef.current.messages;
+      const prevReady = stateRef.current.latestReady;
+      const readyStillInPrior =
+        priorUi !== undefined &&
+        prevReady !== null &&
+        priorUi.some(
+          (m) =>
+            m.role === "assistant" && m.content === prevReady.message,
+        );
+      const keptReady =
+        priorUi === undefined
+          ? prevReady
+          : readyStillInPrior
+            ? prevReady
+            : null;
+      const dropLastContract =
+        options?.dropLastContract === true ||
+        (priorUi !== undefined && prevReady !== null && !readyStillInPrior);
+
+      setEditingId(null);
+      setBusy(true);
+      busyRef.current = true;
+
+      const nextMessages: UiMessage[] = [
+        ...baseMessages,
+        { id: newId(), role: "user", content: userText },
+      ];
+
+      setMessages(nextMessages);
+      setLatestReady(keptReady);
+      persistSnapshot({
+        messages: nextMessages,
+        latestReady: keptReady,
+        pending: true,
+      });
+
+      // With a wallet: always sync the full kept transcript so History stays
+      // complete (covers mid-chat connect, edit, and retry).
+      const priorMessages =
+        priorUi !== undefined
+          ? toPriorMessages(priorUi)
+          : address
+            ? toPriorMessages(baseMessages)
+            : undefined;
+
+      try {
+        setHistorySaveWarning(null);
+        const response = await postChat({
+          sessionId: activeSession,
+          message: userText,
+          compileError: options?.compileError,
+          ...(address ? { walletAddress: address } : {}),
+          ...(priorMessages !== undefined ? { priorMessages } : {}),
+          ...(dropLastContract ? { dropLastContract: true } : {}),
+        });
+
+        // Ignore stale responses if the user switched sessions mid-flight.
+        if (stateRef.current.sessionId !== activeSession) {
+          return;
+        }
+
+        if (address && response.historySaved === false) {
+          setHistorySaveWarning(
+            "Reply ready, but History didn’t save. Check your connection and try again.",
+          );
+        }
+
+        const withAssistant: UiMessage[] = [
+          ...nextMessages,
+          { id: newId(), role: "assistant", content: response.message },
+        ];
+        setMessages(withAssistant);
+
+        let ready: ChatResponse | null = keptReady;
+        if (
+          response.readyToCompile &&
+          response.contractSource &&
+          response.contractName &&
+          response.chainId !== undefined
+        ) {
+          saveDeployDraft({
+            contractSource: response.contractSource,
+            contractName: response.contractName,
+            chainId: response.chainId,
+            summary: response.summary,
+            ...(response.simulation ? { simulation: response.simulation } : {}),
+            sessionId: response.sessionId,
+          });
+          ready = response;
+          setLatestReady(response);
+        } else {
+          setLatestReady(keptReady);
+        }
+
+        persistSnapshot({
+          messages: withAssistant,
+          latestReady: ready,
+          pending: false,
+        });
+      } catch (err) {
+        if (stateRef.current.sessionId !== activeSession) {
+          return;
+        }
+        const messageText = isChatApiError(err)
+          ? err.error
+          : err instanceof Error
+            ? err.message
+            : "Chat request failed.";
+        const withError: UiMessage[] = [
+          ...nextMessages,
+          {
+            id: newId(),
+            role: "error",
+            content: messageText,
+          },
+        ];
+        setMessages(withError);
+        setLatestReady(keptReady);
+        persistSnapshot({
+          messages: withError,
+          latestReady: keptReady,
+          pending: false,
+        });
+      } finally {
+        if (stateRef.current.sessionId === activeSession) {
+          setBusy(false);
+          busyRef.current = false;
+        }
+      }
+    },
+    [address, persistSnapshot],
+  );
+
   // Auto-consume compile error saved from /deploy ("Fix in chat").
   useEffect(() => {
     if (!sessionId || pendingErrorHandled.current) {
@@ -216,74 +574,28 @@ export function ChatPanel() {
       return;
     }
     pendingErrorHandled.current = true;
+    const chainLabel =
+      typeof pending.chainId === "number"
+        ? `chain ${pending.chainId}`
+        : "the selected chain";
     void sendTurn(
-      "Please fix the contract based on this compile error.",
-      pending,
+      `I pasted a contract from outside ChainPilot and it failed to compile for ${chainLabel}. Fix it so I can deploy it. Keep the original behavior — names, prices, quantities, and functions — and explain what you changed.`,
+      { compileError: pending },
     );
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- run once per session hydrate
-  }, [sessionId]);
+  }, [sessionId, sendTurn]);
 
-  async function sendTurn(message: string, compileError?: ChatCompileError) {
-    if (!sessionId || !message.trim() || busy) {
+  // Auto-consume requirements pasted from the dashboard LLM dialog.
+  useEffect(() => {
+    if (!sessionId || pendingRequirementsHandled.current) {
       return;
     }
-
-    const userText = message.trim();
-    setError(null);
-    setBusy(true);
-    setLatestReady(null);
-    setMessages((prev) => [
-      ...prev,
-      { id: newId(), role: "user", content: userText },
-    ]);
-
-    try {
-      const response = await postChat({
-        sessionId,
-        message: userText,
-        compileError,
-        ...(address ? { walletAddress: address } : {}),
-      });
-
-      setMessages((prev) => [
-        ...prev,
-        { id: newId(), role: "assistant", content: response.message },
-      ]);
-
-      if (
-        response.readyToCompile &&
-        response.contractSource &&
-        response.contractName &&
-        response.chainId !== undefined
-      ) {
-        saveDeployDraft({
-          contractSource: response.contractSource,
-          contractName: response.contractName,
-          chainId: response.chainId,
-          summary: response.summary,
-          sessionId: response.sessionId,
-        });
-        setLatestReady(response);
-      }
-    } catch (err) {
-      const messageText = isChatApiError(err)
-        ? err.error
-        : err instanceof Error
-          ? err.message
-          : "Chat request failed.";
-      setError(messageText);
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: newId(),
-          role: "system",
-          content: `Error: ${messageText}`,
-        },
-      ]);
-    } finally {
-      setBusy(false);
+    const pending = consumePendingRequirements();
+    if (!pending) {
+      return;
     }
-  }
+    pendingRequirementsHandled.current = true;
+    void sendTurn(formatRequirementsChatMessage(pending));
+  }, [sessionId, sendTurn]);
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -294,17 +606,68 @@ export function ChatPanel() {
     });
   }
 
+  function findPrecedingUserIndex(fromIndex: number): number {
+    for (let i = fromIndex - 1; i >= 0; i -= 1) {
+      if (messages[i]?.role === "user") return i;
+    }
+    return -1;
+  }
+
+  function handleRetry(messageIndex: number) {
+    if (busy) return;
+    const target = messages[messageIndex];
+    if (!target || (target.role !== "assistant" && target.role !== "error")) {
+      return;
+    }
+    const userIndex = findPrecedingUserIndex(messageIndex);
+    if (userIndex < 0) return;
+    const userMsg = messages[userIndex];
+    if (!userMsg) return;
+    const prior = messages.slice(0, userIndex);
+    void sendTurn(userMsg.content, {
+      priorUiMessages: prior,
+    });
+  }
+
+  function startEdit(msg: UiMessage) {
+    if (busy || msg.role !== "user") return;
+    setEditingId(msg.id);
+    setEditDraft(msg.content);
+  }
+
+  function cancelEdit() {
+    setEditingId(null);
+    setEditDraft("");
+  }
+
+  function submitEdit(messageIndex: number) {
+    if (busy) return;
+    const text = editDraft.trim();
+    if (!text) return;
+    const prior = messages.slice(0, messageIndex);
+    setEditingId(null);
+    setEditDraft("");
+    void sendTurn(text, {
+      priorUiMessages: prior,
+    });
+  }
+
   async function handleNewSession() {
     setLatestReady(null);
-    setError(null);
+    setEditingId(null);
+    setHistorySaveWarning(null);
     pendingErrorHandled.current = true;
+    const oldId = sessionId;
+    if (oldId) clearChatTranscript(oldId);
 
+    let id: string;
     if (isConnected && address) {
       try {
         const session = await createChatSessionClient({
           walletAddress: address,
         });
         setChatSessionId(session.id);
+        id = session.id;
         setSessionId(session.id);
       } catch (err) {
         const messageText = isChatApiError(err)
@@ -312,22 +675,48 @@ export function ChatPanel() {
           : err instanceof Error
             ? err.message
             : "Failed to create conversation.";
-        setError(messageText);
-        const id = resetChatSessionId();
+        id = resetChatSessionId();
         setSessionId(id);
+        const msgs: UiMessage[] = [
+          {
+            id: newId(),
+            role: "error",
+            content: messageText,
+          },
+        ];
+        setMessages(msgs);
+        persistSnapshot({
+          sessionId: id,
+          messages: msgs,
+          latestReady: null,
+          input: "",
+          pending: false,
+        });
+        setHistoryOpen(false);
+        return;
       }
     } else {
-      const id = resetChatSessionId();
+      id = resetChatSessionId();
       setSessionId(id);
     }
 
-    setMessages([
+    const msgs: UiMessage[] = [
       {
         id: newId(),
         role: "system",
-        content: "New session started. Describe the contract you want.",
+        content:
+          "New session. Tell me the contract you want. I'll ask quantity, price, and which chain before writing Solidity.",
       },
-    ]);
+    ];
+    setMessages(msgs);
+    setInput("");
+    persistSnapshot({
+      sessionId: id,
+      messages: msgs,
+      latestReady: null,
+      input: "",
+      pending: false,
+    });
     setHistoryOpen(false);
   }
 
@@ -344,7 +733,8 @@ export function ChatPanel() {
       setChatSessionId(detail.id);
       setSessionId(detail.id);
       pendingErrorHandled.current = true;
-      setError(null);
+      setEditingId(null);
+      setHistorySaveWarning(null);
 
       const restored: UiMessage[] =
         detail.messages.length > 0
@@ -362,6 +752,7 @@ export function ChatPanel() {
             ];
       setMessages(restored);
 
+      let ready: ChatResponse | null = null;
       if (
         detail.lastContract?.contractSource &&
         detail.lastContract.contractName &&
@@ -372,9 +763,12 @@ export function ChatPanel() {
           contractName: detail.lastContract.contractName,
           chainId: detail.lastContract.chainId,
           summary: detail.lastContract.summary,
+          ...(detail.lastContract.simulation
+            ? { simulation: detail.lastContract.simulation }
+            : {}),
           sessionId: detail.id,
         });
-        setLatestReady({
+        ready = {
           sessionId: detail.id,
           message: detail.messages.at(-1)?.content ?? "",
           readyToCompile: true,
@@ -382,10 +776,23 @@ export function ChatPanel() {
           contractName: detail.lastContract.contractName,
           chainId: detail.lastContract.chainId,
           summary: detail.lastContract.summary,
-        });
+          ...(detail.lastContract.simulation
+            ? { simulation: detail.lastContract.simulation }
+            : {}),
+        };
+        setLatestReady(ready);
       } else {
         setLatestReady(null);
       }
+
+      setInput("");
+      persistSnapshot({
+        sessionId: detail.id,
+        messages: restored,
+        latestReady: ready,
+        input: "",
+        pending: false,
+      });
 
       setHistoryOpen(false);
     } catch (err) {
@@ -410,6 +817,7 @@ export function ChatPanel() {
         sessionId: summary.id,
         walletAddress: address,
       });
+      clearChatTranscript(summary.id);
       setHistorySessions((prev) => prev.filter((s) => s.id !== summary.id));
       if (sessionId === summary.id) {
         await handleNewSession();
@@ -429,6 +837,13 @@ export function ChatPanel() {
 
   const showEmptyHero =
     messages.length <= 1 && messages[0]?.role === "system" && !busy;
+  const lastInteractiveIndex = (() => {
+    for (let i = messages.length - 1; i >= 0; i -= 1) {
+      const r = messages[i]?.role;
+      if (r === "user" || r === "assistant" || r === "error") return i;
+    }
+    return -1;
+  })();
 
   return (
     <div className="flex h-[calc(100svh-3.5rem)] flex-col">
@@ -440,6 +855,12 @@ export function ChatPanel() {
           </span>
         </p>
         <div className="flex shrink-0 items-center gap-2">
+          <RequirementsPromptDialog
+            triggerSize="sm"
+            onSubmitToChat={(requirements) => {
+              void sendTurn(formatRequirementsChatMessage(requirements));
+            }}
+          />
           <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
             <SheetTrigger asChild>
               <Button variant="ghost" size="sm">
@@ -535,16 +956,16 @@ export function ChatPanel() {
               <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
                 {messages[0]?.content}
               </p>
-              <div className="mx-auto mt-8 grid max-w-xl gap-3 sm:grid-cols-2">
+              <div className="mx-auto mt-8 grid max-w-md gap-2 sm:grid-cols-2">
                 {suggestions.map((s) => (
                   <button
-                    key={s.text}
+                    key={s.label}
                     type="button"
                     onClick={() => void sendTurn(s.text)}
                     disabled={busy || !sessionId}
-                    className="flex items-center gap-4 rounded-2xl border glass p-5 text-left text-sm text-foreground shadow-soft transition-all hover:-translate-y-px hover:border-primary/30 disabled:opacity-50"
+                    className="flex items-center gap-3 rounded-2xl border glass px-4 py-3.5 text-left text-sm font-medium text-foreground shadow-soft transition-all hover:-translate-y-px hover:border-primary/30 disabled:opacity-50"
                   >
-                    <s.icon className="size-4 shrink-0 text-primary" /> {s.text}
+                    <s.icon className="size-4 shrink-0 text-primary" /> {s.label}
                   </button>
                 ))}
               </div>
@@ -552,31 +973,142 @@ export function ChatPanel() {
           ) : null}
 
           {!showEmptyHero
-            ? messages.map((msg) =>
-                msg.role === "user" ? (
-                  <div key={msg.id} className="animate-fade-up flex justify-end">
-                    <div className="max-w-[85%] rounded-2xl rounded-br-md bg-primary px-6 py-4 text-sm leading-relaxed text-primary-foreground shadow-button">
-                      <p className="whitespace-pre-wrap">{msg.content}</p>
+            ? messages.map((msg, index) => {
+                const isLatest = index === lastInteractiveIndex;
+                const actionsClass = cn(
+                  "mt-1.5 flex items-center gap-0.5 transition-opacity",
+                  isLatest
+                    ? "opacity-100"
+                    : "opacity-100 md:opacity-0 md:group-hover:opacity-100",
+                );
+
+                if (msg.role === "user") {
+                  const isEditing = editingId === msg.id;
+                  return (
+                    <div
+                      key={msg.id}
+                      className="animate-fade-up group flex flex-col items-end"
+                    >
+                      {isEditing ? (
+                        <div className="w-full max-w-[85%] space-y-2">
+                          <textarea
+                            value={editDraft}
+                            onChange={(e) => setEditDraft(e.target.value)}
+                            rows={3}
+                            className="w-full resize-y rounded-2xl border border-input bg-card px-4 py-3 text-sm text-foreground outline-none ring-ring focus:ring-2"
+                            autoFocus
+                            onKeyDown={(e) => {
+                              if (e.key === "Escape") {
+                                e.preventDefault();
+                                cancelEdit();
+                              }
+                              if (e.key === "Enter" && !e.shiftKey) {
+                                e.preventDefault();
+                                submitEdit(index);
+                              }
+                            }}
+                          />
+                          <div className="flex justify-end gap-2">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={cancelEdit}
+                              disabled={busy}
+                            >
+                              Cancel
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              disabled={busy || !editDraft.trim()}
+                              onClick={() => submitEdit(index)}
+                            >
+                              Send
+                            </Button>
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="max-w-[85%] rounded-2xl rounded-br-md bg-primary px-6 py-4 text-sm leading-relaxed text-primary-foreground shadow-button">
+                            <p className="whitespace-pre-wrap">{msg.content}</p>
+                          </div>
+                          <div className={actionsClass}>
+                            <CopyButton text={msg.content} disabled={busy} />
+                            <MessageActionButton
+                              label="Edit"
+                              disabled={busy}
+                              onClick={() => startEdit(msg)}
+                            >
+                              <Pencil className="size-3.5" />
+                            </MessageActionButton>
+                          </div>
+                        </>
+                      )}
                     </div>
-                  </div>
-                ) : msg.role === "assistant" ? (
-                  <div key={msg.id} className="animate-fade-up flex gap-4">
-                    <LogoMark className="size-7" />
-                    <div className="min-w-0 flex-1 space-y-4">
-                      <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">
-                        {msg.content}
-                      </p>
+                  );
+                }
+
+                if (msg.role === "assistant") {
+                  return (
+                    <div
+                      key={msg.id}
+                      className="animate-fade-up group flex gap-4"
+                    >
+                      <LogoMark className="size-7 shrink-0" />
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">
+                          {msg.content}
+                        </p>
+                        <div className={actionsClass}>
+                          <CopyButton text={msg.content} disabled={busy} />
+                          <MessageActionButton
+                            label="Retry"
+                            disabled={busy}
+                            onClick={() => handleRetry(index)}
+                          >
+                            <RotateCcw className="size-3.5" />
+                          </MessageActionButton>
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                ) : (
+                  );
+                }
+
+                if (msg.role === "error") {
+                  return (
+                    <div
+                      key={msg.id}
+                      className="animate-fade-up group rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3"
+                      role="alert"
+                    >
+                      <p className="text-sm text-destructive">{msg.content}</p>
+                      <div className={cn(actionsClass, "opacity-100")}>
+                        <MessageActionButton
+                          label="Retry"
+                          disabled={busy}
+                          onClick={() => handleRetry(index)}
+                        >
+                          <RotateCcw className="size-3.5" />
+                        </MessageActionButton>
+                        <span className="ml-1 text-xs text-muted-foreground">
+                          Retry
+                        </span>
+                      </div>
+                    </div>
+                  );
+                }
+
+                // system — welcome / session notes (no actions)
+                return (
                   <div
                     key={msg.id}
                     className="rounded-xl border border-dashed border-border px-4 py-3 text-xs text-muted-foreground"
                   >
                     {msg.content}
                   </div>
-                ),
-              )
+                );
+              })
             : null}
 
           {busy ? (
@@ -600,9 +1132,9 @@ export function ChatPanel() {
             <ReadyToCompileCard response={latestReady} />
           ) : null}
 
-          {error ? (
-            <p className="text-sm text-destructive" role="alert">
-              {error}
+          {historySaveWarning ? (
+            <p className="text-sm text-warning" role="status">
+              {historySaveWarning}
             </p>
           ) : null}
 

@@ -4,6 +4,7 @@
  */
 
 import type { Abi } from "@/lib/pipeline/types";
+import type { SimulationModel } from "@/lib/simulation/types";
 
 export const DEPLOYMENT_STATUSES = [
   "active",
@@ -28,11 +29,19 @@ export type DeploymentRecord = {
    */
   source?: string;
   summary?: string;
+  /** AI walkthrough model; absent on legacy rows or failed generation. */
+  simulation?: SimulationModel;
   /** Owner wallet that deployed / verified. */
   ownerAddress: string;
   status: DeploymentStatus;
   /** Prior deployment this was converted from (same logic, other chain). */
   originalDeploymentId?: string;
+  /** Receipt gasUsed as decimal bigint string. Absent on legacy rows. */
+  gasUsed?: string;
+  /** Receipt effectiveGasPrice (wei) as decimal bigint string. */
+  effectiveGasPrice?: string;
+  /** gasUsed * effectiveGasPrice (wei) as decimal bigint string. */
+  feeWei?: string;
   /** Epoch ms of on-chain deploy time. */
   timestamp: number;
   archivedAt?: number;

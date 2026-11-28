@@ -12,6 +12,8 @@ import { mapDeploymentRow } from "@/lib/db/map-deployment";
 import type { DeploymentRecord } from "@/lib/deployments/types";
 import type { Abi } from "@/lib/pipeline/types";
 import { DeploymentsApiError } from "@/lib/db/errors";
+import type { SimulationModel } from "@/lib/simulation/types";
+import { normalizeSimulationModel } from "@/lib/simulation/parse";
 
 const ADDRESS_RE = /^0x[a-fA-F0-9]{40}$/;
 const TX_HASH_RE = /^0x[a-fA-F0-9]{64}$/;
@@ -44,6 +46,9 @@ export function normalizeTxHash(value: string): string {
   return trimmed.toLowerCase();
 }
 
+/** Decimal bigint string (non-negative integer digits only). */
+const DECIMAL_BIGINT_RE = /^(0|[1-9]\d*)$/;
+
 export type CreateDeploymentInput = {
   walletAddress: string;
   contractAddress: string;
@@ -55,11 +60,41 @@ export type CreateDeploymentInput = {
   /** Full Solidity used at deploy (needed for cross-chain conversion). */
   source?: string;
   summary?: string;
+  /** AI walkthrough model (validated before write). */
+  simulation?: SimulationModel;
   /** Prior deployment id when this deploy is a cross-chain conversion. */
   originalDeploymentId?: string;
+  /** Receipt gasUsed as decimal bigint string. */
+  gasUsed?: string;
+  /** Receipt effectiveGasPrice (wei) as decimal bigint string. */
+  effectiveGasPrice?: string;
+  /** gasUsed * effectiveGasPrice (wei) as decimal bigint string. */
+  feeWei?: string;
   /** Epoch ms or ISO string; defaults to now. */
   deployedAt?: number | string;
 };
+
+function normalizeOptionalDecimalBigInt(
+  value: string | undefined,
+  field: string,
+): string | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+  if (!DECIMAL_BIGINT_RE.test(trimmed)) {
+    throw new DeploymentsApiError(
+      "INVALID_BODY",
+      `Invalid ${field}: expected a non-negative decimal integer string.`,
+      400,
+      { field },
+    );
+  }
+  return trimmed;
+}
 
 export type ListDeploymentsInput = {
   walletAddress: string;
@@ -145,6 +180,12 @@ export async function createDeployment(
     input.originalDeploymentId,
     "originalDeploymentId",
   );
+  const gasUsed = normalizeOptionalDecimalBigInt(input.gasUsed, "gasUsed");
+  const effectiveGasPrice = normalizeOptionalDecimalBigInt(
+    input.effectiveGasPrice,
+    "effectiveGasPrice",
+  );
+  const feeWei = normalizeOptionalDecimalBigInt(input.feeWei, "feeWei");
 
   const data: Prisma.DeploymentCreateInput = {
     walletAddress,
@@ -166,8 +207,21 @@ export async function createDeployment(
   if (typeof input.summary === "string" && input.summary.trim()) {
     data.summary = input.summary.trim();
   }
+  const simulation = normalizeSimulationModel(input.simulation);
+  if (simulation) {
+    data.simulation = simulation as Prisma.InputJsonValue;
+  }
   if (originalDeploymentId) {
     data.originalDeploymentId = originalDeploymentId;
+  }
+  if (gasUsed) {
+    data.gasUsed = gasUsed;
+  }
+  if (effectiveGasPrice) {
+    data.effectiveGasPrice = effectiveGasPrice;
+  }
+  if (feeWei) {
+    data.feeWei = feeWei;
   }
 
   const db = getDb();
@@ -200,13 +254,25 @@ export async function createDeployment(
       existing.txHash === txHash ||
       existing.walletAddress === walletAddress
     ) {
-      // Backfill source / lineage on older rows when re-saving the same deploy.
+      // Backfill source / lineage / simulation / gas on older rows when re-saving.
       const patch: Prisma.DeploymentUpdateInput = {};
       if (source && !existing.source?.trim()) {
         patch.source = source;
       }
       if (originalDeploymentId && !existing.originalDeploymentId) {
         patch.originalDeploymentId = originalDeploymentId;
+      }
+      if (simulation && !normalizeSimulationModel(existing.simulation)) {
+        patch.simulation = simulation as Prisma.InputJsonValue;
+      }
+      if (gasUsed && !existing.gasUsed) {
+        patch.gasUsed = gasUsed;
+      }
+      if (effectiveGasPrice && !existing.effectiveGasPrice) {
+        patch.effectiveGasPrice = effectiveGasPrice;
+      }
+      if (feeWei && !existing.feeWei) {
+        patch.feeWei = feeWei;
       }
       if (Object.keys(patch).length > 0) {
         const updated = await db.deployment.update({
@@ -289,6 +355,30 @@ export async function getDeploymentById(
   return db.deployment.findUnique({ where: { id } });
 }
 
+/** App-facing GET-by-id (validates UUID, maps to DeploymentRecord). */
+export async function getDeploymentRecord(
+  id: string,
+): Promise<DeploymentRecord> {
+  const trimmed = id.trim();
+  if (!UUID_RE.test(trimmed)) {
+    throw new DeploymentsApiError(
+      "INVALID_BODY",
+      "Invalid deployment id: expected a UUID.",
+      400,
+      { field: "id" },
+    );
+  }
+  const row = await getDeploymentById(trimmed.toLowerCase());
+  if (!row) {
+    throw new DeploymentsApiError(
+      "NOT_FOUND",
+      "Deployment not found.",
+      404,
+    );
+  }
+  return rowToRecord(row);
+}
+
 export async function patchDeployment(
   id: string,
   input: PatchDeploymentInput,
@@ -365,4 +455,42 @@ export async function patchDeployment(
     data,
   });
   return rowToRecord(row);
+}
+
+export type DeleteDeploymentInput = {
+  /** Optional ownership check (case-insensitive). */
+  walletAddress?: string;
+};
+
+/**
+ * Hard-delete a deployment row from the ChainPilot registry.
+ * Does not touch the on-chain contract.
+ */
+export async function deleteDeployment(
+  id: string,
+  input: DeleteDeploymentInput = {},
+): Promise<{ id: string }> {
+  const existing = await getDeploymentById(id);
+  if (!existing) {
+    throw new DeploymentsApiError(
+      "NOT_FOUND",
+      "Deployment not found.",
+      404,
+    );
+  }
+
+  if (input.walletAddress) {
+    const wallet = normalizeAddress(input.walletAddress, "walletAddress");
+    if (existing.walletAddress !== wallet) {
+      throw new DeploymentsApiError(
+        "FORBIDDEN",
+        "Wallet does not own this deployment.",
+        403,
+      );
+    }
+  }
+
+  const db = getDb();
+  await db.deployment.delete({ where: { id } });
+  return { id };
 }

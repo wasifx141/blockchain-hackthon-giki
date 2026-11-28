@@ -5,6 +5,7 @@
 import type { Deployment } from "@/lib/generated/prisma";
 import type { Abi } from "@/lib/pipeline/types";
 import type { DeploymentRecord } from "@/lib/deployments/types";
+import { normalizeSimulationModel } from "@/lib/simulation/parse";
 
 function asAbi(value: unknown): Abi {
   if (Array.isArray(value)) {
@@ -37,8 +38,21 @@ export function mapDeploymentRow(row: Deployment): DeploymentRecord {
   if (row.summary) {
     record.summary = row.summary;
   }
+  const simulation = normalizeSimulationModel(row.simulation);
+  if (simulation) {
+    record.simulation = simulation;
+  }
   if (row.originalDeploymentId) {
     record.originalDeploymentId = row.originalDeploymentId;
+  }
+  if (row.gasUsed) {
+    record.gasUsed = row.gasUsed;
+  }
+  if (row.effectiveGasPrice) {
+    record.effectiveGasPrice = row.effectiveGasPrice;
+  }
+  if (row.feeWei) {
+    record.feeWei = row.feeWei;
   }
   if (row.archivedAt) {
     record.archivedAt = row.archivedAt.getTime();

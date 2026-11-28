@@ -6,15 +6,16 @@ import { DeployPanel } from "@/components/deploy-panel";
 import { Button } from "@/components/ui/button";
 
 /**
- * Gated compile + wallet deploy. DeployPanel logic unchanged; chrome restyled.
+ * Gated compile + wallet deploy. Wide chrome so the 9-step pipeline fits
+ * and the stage carousel fills the viewport without scroll-chasing.
  */
 export default function DeployPage() {
   return (
-    <div className="mx-auto max-w-3xl space-y-8 p-6 md:p-11">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-5 md:gap-6 md:p-8 lg:p-10">
       <PageHeader
         eyebrow="ChainPilot · Deploy"
         title="Compile and deploy"
-        description="Compile through POST /api/compile, pass every safety gate, then deploy from your wallet. Success only after receipt, getCode, and owner() checks."
+        description="One clear step at a time — when something is required, we highlight exactly what to do."
         actions={
           <Button variant="outline" asChild>
             <Link href="/chat">
@@ -23,9 +24,7 @@ export default function DeployPage() {
           </Button>
         }
       />
-      <div className="rounded-2xl border glass p-6 shadow-soft md:p-8">
-        <DeployPanel />
-      </div>
+      <DeployPanel />
     </div>
   );
 }

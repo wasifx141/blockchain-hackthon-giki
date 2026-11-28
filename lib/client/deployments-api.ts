@@ -7,6 +7,8 @@ import {
   isDeploymentStatus,
   type DeploymentRecord,
 } from "@/lib/deployments/types";
+import type { SimulationModel } from "@/lib/simulation/types";
+import { normalizeSimulationModel } from "@/lib/simulation/parse";
 
 export type DeploymentsApiErrorCode =
   | "INVALID_BODY"
@@ -36,7 +38,14 @@ export type CreateDeploymentRequest = {
   /** Full Solidity used at deploy (needed for cross-chain conversion). */
   source?: string;
   summary?: string;
+  simulation?: SimulationModel;
   originalDeploymentId?: string;
+  /** Receipt gasUsed as decimal bigint string. */
+  gasUsed?: string;
+  /** Receipt effectiveGasPrice (wei) as decimal bigint string. */
+  effectiveGasPrice?: string;
+  /** gasUsed * effectiveGasPrice (wei) as decimal bigint string. */
+  feeWei?: string;
   deployedAt?: number;
 };
 
@@ -105,11 +114,27 @@ export function parseDeploymentRecord(
   if (typeof value.summary === "string" && value.summary) {
     record.summary = value.summary;
   }
+  const simulation = normalizeSimulationModel(value.simulation);
+  if (simulation) {
+    record.simulation = simulation;
+  }
   if (
     typeof value.originalDeploymentId === "string" &&
     value.originalDeploymentId
   ) {
     record.originalDeploymentId = value.originalDeploymentId;
+  }
+  if (typeof value.gasUsed === "string" && value.gasUsed) {
+    record.gasUsed = value.gasUsed;
+  }
+  if (
+    typeof value.effectiveGasPrice === "string" &&
+    value.effectiveGasPrice
+  ) {
+    record.effectiveGasPrice = value.effectiveGasPrice;
+  }
+  if (typeof value.feeWei === "string" && value.feeWei) {
+    record.feeWei = value.feeWei;
   }
   if (typeof value.archivedAt === "number") {
     record.archivedAt = value.archivedAt;
@@ -132,6 +157,71 @@ function parseErrorBody(data: unknown): DeploymentsApiErrorBody {
     code: "INTERNAL_ERROR",
     message: "Unexpected response from deployments API.",
   };
+}
+
+export type GetDeploymentSuccess = {
+  success: true;
+  deployment: DeploymentRecord;
+};
+
+export type GetDeploymentResult = GetDeploymentSuccess | DeploymentsApiErrorBody;
+
+/**
+ * GET /api/deployments/[id]
+ */
+export async function fetchDeploymentById(
+  id: string,
+  init?: { signal?: AbortSignal },
+): Promise<GetDeploymentResult> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/deployments/${encodeURIComponent(id)}`, {
+      method: "GET",
+      signal: init?.signal,
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw error;
+    }
+    return {
+      success: false,
+      code: "NETWORK_ERROR",
+      message:
+        error instanceof Error
+          ? error.message
+          : "Network error while loading deployment.",
+    };
+  }
+
+  let data: unknown;
+  try {
+    data = await response.json();
+  } catch {
+    return {
+      success: false,
+      code: "INTERNAL_ERROR",
+      message: `Deployments API returned non-JSON (HTTP ${response.status}).`,
+    };
+  }
+
+  if (!response.ok) {
+    return parseErrorBody(data);
+  }
+
+  if (!isRecord(data) || data.success !== true) {
+    return parseErrorBody(data);
+  }
+
+  const deployment = parseDeploymentRecord(data.deployment);
+  if (!deployment) {
+    return {
+      success: false,
+      code: "INTERNAL_ERROR",
+      message: "Deployments API returned an invalid deployment payload.",
+    };
+  }
+
+  return { success: true, deployment };
 }
 
 /**
@@ -345,4 +435,66 @@ export async function patchDeploymentApi(
   }
 
   return { success: true, deployment };
+}
+
+export type DeleteDeploymentSuccess = {
+  success: true;
+  id: string;
+};
+
+export type DeleteDeploymentResult =
+  | DeleteDeploymentSuccess
+  | DeploymentsApiErrorBody;
+
+/**
+ * DELETE /api/deployments/[id] — remove from ChainPilot registry only.
+ */
+export async function deleteDeploymentApi(
+  id: string,
+  body?: { walletAddress?: string },
+  init?: { signal?: AbortSignal },
+): Promise<DeleteDeploymentResult> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/deployments/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body ?? {}),
+      signal: init?.signal,
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw error;
+    }
+    return {
+      success: false,
+      code: "NETWORK_ERROR",
+      message:
+        error instanceof Error
+          ? error.message
+          : "Network error while deleting deployment.",
+    };
+  }
+
+  let data: unknown;
+  try {
+    data = await response.json();
+  } catch {
+    return {
+      success: false,
+      code: "INTERNAL_ERROR",
+      message: `Deployments API returned non-JSON (HTTP ${response.status}).`,
+    };
+  }
+
+  if (!response.ok) {
+    return parseErrorBody(data);
+  }
+
+  if (!isRecord(data) || data.success !== true) {
+    return parseErrorBody(data);
+  }
+
+  const deletedId = typeof data.id === "string" ? data.id : id;
+  return { success: true, id: deletedId };
 }

@@ -5,13 +5,15 @@
 import { getDb } from "@/lib/db";
 import { DeploymentsApiError } from "@/lib/db/errors";
 import { normalizeAddress } from "@/lib/db/deployments";
-import type { ChatMessageRole, Prisma } from "@/lib/generated/prisma";
+import { Prisma, type ChatMessageRole } from "@/lib/generated/prisma";
 import type {
   ChatHistoryMessage,
   ChatSessionDetail,
   ChatSessionSummary,
 } from "@/lib/chat/types";
 import type { SessionContractSnapshot } from "@/lib/ai/types";
+import { normalizeSimulationModel } from "@/lib/simulation/parse";
+import type { SimulationModel } from "@/lib/simulation/types";
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -80,6 +82,10 @@ function parseLastContract(
   };
   if (typeof row.summary === "string") {
     snap.summary = row.summary;
+  }
+  const simulation = normalizeSimulationModel(row.simulation);
+  if (simulation) {
+    snap.simulation = simulation;
   }
   return snap;
 }
@@ -158,6 +164,9 @@ export async function getChatSession(input: {
           ...(lastContract.summary
             ? { summary: lastContract.summary }
             : {}),
+          ...(lastContract.simulation
+            ? { simulation: lastContract.simulation }
+            : {}),
         }
       : null,
   };
@@ -209,6 +218,11 @@ export async function deleteChatSession(input: {
   await db.chatSession.delete({ where: { id: sessionId } });
 }
 
+export type PersistPriorMessage = {
+  role: "user" | "assistant";
+  content: string;
+};
+
 export type PersistChatTurnInput = {
   sessionId: string;
   walletAddress: string;
@@ -219,12 +233,21 @@ export type PersistChatTurnInput = {
     contractName: string;
     chainId: number;
     summary?: string;
+    simulation?: SimulationModel;
   } | null;
+  /**
+   * When set (edit/retry), replace the session transcript with these kept
+   * turns plus the new user/assistant pair instead of appending.
+   */
+  priorMessages?: PersistPriorMessage[];
+  /** Clear lastContract when the cut discarded the ready draft. */
+  dropLastContract?: boolean;
 };
 
 /**
  * Ensure the session exists for this wallet, then append user + assistant turns.
  * Updates title (first user message) and preview (assistant reply).
+ * When priorMessages is provided, rewrites the transcript instead of appending.
  */
 export async function persistChatTurn(
   input: PersistChatTurnInput,
@@ -236,6 +259,14 @@ export async function persistChatTurn(
   if (!userMessage || !assistantMessage) {
     return;
   }
+
+  const rewrite = input.priorMessages !== undefined;
+  const prior = (input.priorMessages ?? [])
+    .map((m) => ({
+      role: m.role,
+      content: m.content.trim(),
+    }))
+    .filter((m) => m.content.length > 0);
 
   const db = getDb();
   const existing = await db.chatSession.findUnique({
@@ -256,6 +287,7 @@ export async function persistChatTurn(
     );
   }
 
+  const simulation = normalizeSimulationModel(input.lastContract?.simulation);
   const lastContractJson: Prisma.InputJsonValue | undefined =
     input.lastContract && input.lastContract.contractSource
       ? {
@@ -265,26 +297,63 @@ export async function persistChatTurn(
           ...(input.lastContract.summary
             ? { summary: input.lastContract.summary }
             : {}),
+          ...(simulation ? { simulation } : {}),
           updatedAt: Date.now(),
         }
       : undefined;
+
+  const firstUser =
+    prior.find((m) => m.role === "user")?.content ?? userMessage;
 
   if (!existing) {
     await db.chatSession.create({
       data: {
         id: sessionId,
         walletAddress,
-        title: titleFromMessage(userMessage),
+        title: titleFromMessage(firstUser),
         preview: previewFromMessage(assistantMessage),
         ...(lastContractJson !== undefined
           ? { lastContract: lastContractJson }
           : {}),
+        ...(input.dropLastContract && lastContractJson === undefined
+          ? { lastContract: Prisma.JsonNull }
+          : {}),
         messages: {
           create: [
-            { role: "user", content: userMessage },
-            { role: "assistant", content: assistantMessage },
+            ...prior.map((m) => ({ role: m.role, content: m.content })),
+            { role: "user" as const, content: userMessage },
+            { role: "assistant" as const, content: assistantMessage },
           ],
         },
+      },
+    });
+    return;
+  }
+
+  if (rewrite) {
+    // Neon HTTP adapter does not support interactive/$transaction — sequential writes.
+    await db.chatMessage.deleteMany({ where: { sessionId } });
+    await db.chatMessage.createMany({
+      data: [
+        ...prior.map((m) => ({
+          sessionId,
+          role: m.role,
+          content: m.content,
+        })),
+        { sessionId, role: "user" as const, content: userMessage },
+        { sessionId, role: "assistant" as const, content: assistantMessage },
+      ],
+    });
+    await db.chatSession.update({
+      where: { id: sessionId },
+      data: {
+        title: titleFromMessage(firstUser),
+        preview: previewFromMessage(assistantMessage),
+        ...(lastContractJson !== undefined
+          ? { lastContract: lastContractJson }
+          : input.dropLastContract
+            ? { lastContract: Prisma.JsonNull }
+            : {}),
       },
     });
     return;
@@ -348,6 +417,9 @@ export async function hydrateMemoryStoreFromDb(input: {
       chainId: detail.lastContract.chainId,
       ...(detail.lastContract.summary
         ? { summary: detail.lastContract.summary }
+        : {}),
+      ...(detail.lastContract.simulation
+        ? { simulation: detail.lastContract.simulation }
         : {}),
     });
   }

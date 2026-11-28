@@ -1,72 +1,244 @@
-import { Check, Loader2, FileText, Cpu, Package, ShieldCheck, Rocket, Wallet, Radio, ScanSearch, BadgeCheck, type LucideIcon } from "lucide-react";
+"use client";
+
+/**
+ * Live deploy flow track + ink terminal log, bound to real DeployFlowStep.
+ */
+import {
+  BadgeCheck,
+  Check,
+  Cpu,
+  FileText,
+  Loader2,
+  Package,
+  Radio,
+  Rocket,
+  ScanSearch,
+  ShieldCheck,
+  Wallet,
+  X,
+  type LucideIcon,
+} from "lucide-react";
+
+import type { DeployPipelineLog } from "@/lib/deploy/pipeline-logs";
+import {
+  DEPLOY_FLOW_STEP_LABELS,
+  DEPLOY_FLOW_STEP_ORDER,
+  type DeployFlowStep,
+} from "@/lib/deploy/types";
 import { cn } from "@/lib/utils";
 
-export const stages: { key: string; label: string; icon: LucideIcon; log: string }[] = [
-  { key: "draft", label: "Draft", icon: FileText, log: "Draft loaded from chat session" },
-  { key: "compiling", label: "Compiling", icon: Cpu, log: "solc 0.8.24 · optimizer 200 runs" },
-  { key: "compiled", label: "Compiled", icon: Package, log: "Bytecode 4.21 kB · ABI 18 entries" },
-  { key: "safety", label: "Safety checks", icon: ShieldCheck, log: "14 / 14 gates passed · 0 warnings" },
-  { key: "ready", label: "Ready to deploy", icon: Rocket, log: "Gas estimate 1,284,330 units" },
-  { key: "wallet", label: "Wallet confirm", icon: Wallet, log: "Signature requested from 0x7aF3…19bE" },
-  { key: "confirming", label: "Confirming tx", icon: Radio, log: "Waiting for receipt · 2 confirmations" },
-  { key: "verifying", label: "Verifying on-chain", icon: ScanSearch, log: "receipt ✓ · getCode ✓ · owner() ✓" },
-  { key: "verified", label: "Verified", icon: BadgeCheck, log: "Contract verified on explorer" },
-];
+export type { DeployPipelineLog };
 
-/** current = index of the active stage; a stage before it is done. done=true marks everything complete. */
-export function DeployPipeline({ current, done }: { current: number; done: boolean }) {
-  const pct = done ? 100 : (current / (stages.length - 1)) * 100;
+const PIPELINE_ICONS: Record<
+  Exclude<DeployFlowStep, "failed">,
+  LucideIcon
+> = {
+  draft: FileText,
+  compiling: Cpu,
+  compiled: Package,
+  gating: ShieldCheck,
+  ready: Rocket,
+  deploying: Wallet,
+  confirming: Radio,
+  verifying: ScanSearch,
+  success: BadgeCheck,
+};
+
+const TRACK_STEPS = DEPLOY_FLOW_STEP_ORDER;
+
+export function pipelineTrackIndex(
+  step: DeployFlowStep,
+  opts: { hasArtifacts?: boolean; hasTxHash?: boolean } = {},
+): number {
+  if (step === "success") {
+    return TRACK_STEPS.length - 1;
+  }
+  if (step === "failed") {
+    if (!opts.hasArtifacts) {
+      return TRACK_STEPS.indexOf("compiling");
+    }
+    if (opts.hasTxHash) {
+      return TRACK_STEPS.indexOf("verifying");
+    }
+    return TRACK_STEPS.indexOf("ready");
+  }
+  return TRACK_STEPS.indexOf(step);
+}
+
+type DeployPipelineProps = {
+  step: DeployFlowStep;
+  /** Real terminal lines for reached steps. */
+  logs: DeployPipelineLog[];
+  hasArtifacts?: boolean;
+  hasTxHash?: boolean;
+  className?: string;
+  /** Hide the ink log to save vertical space (e.g. gates stage). */
+  compact?: boolean;
+};
+
+export function DeployPipeline({
+  step,
+  logs,
+  hasArtifacts,
+  hasTxHash,
+  className,
+  compact = false,
+}: DeployPipelineProps) {
+  const failed = step === "failed";
+  const done = step === "success";
+  const current = pipelineTrackIndex(step, { hasArtifacts, hasTxHash });
+  const pct = done
+    ? 100
+    : Math.max(0, (current / (TRACK_STEPS.length - 1)) * 100);
+
   return (
-    <div className="glass rounded-3xl border p-7 md:p-8">
-      <div className="flex items-center justify-between">
+    <div
+      className={cn(
+        "glass rounded-3xl border shadow-soft",
+        compact ? "p-4 md:p-5" : "p-5 md:p-7",
+        className,
+      )}
+    >
+      <div className="flex items-center justify-between gap-3">
         <p className="text-xs font-medium text-muted-foreground">Deploy flow</p>
         <p className="font-mono text-xs tabular-nums text-foreground">
-          {done ? "Complete" : `Step ${current + 1} of ${stages.length}`} · <span className="text-primary">{Math.round(pct)}%</span>
+          {failed ? (
+            <span className="text-destructive">Failed</span>
+          ) : done ? (
+            "Complete"
+          ) : (
+            <>
+              Step {current + 1} of {TRACK_STEPS.length}
+            </>
+          )}
+          {" · "}
+          <span className={cn(failed ? "text-destructive" : "text-primary")}>
+            {Math.round(pct)}%
+          </span>
         </p>
       </div>
 
-      {/* Track */}
-      <div className="relative mt-6 overflow-x-auto pb-3">
-        <ol className="relative grid min-w-[760px] grid-cols-9">
-          <div className="absolute left-[5.5%] right-[5.5%] top-5 h-0.5 rounded-full bg-border" />
+      <div
+        className={cn(
+          // overflow-x-auto also clips vertically — pad for active ring + scale
+          "relative overflow-x-auto",
+          compact ? "mt-3 pt-2 pb-1" : "mt-5 pt-3 pb-2",
+        )}
+      >
+        <ol className="relative grid min-w-[720px] grid-cols-9">
           <div
-            className="absolute left-[5.5%] top-5 h-0.5 rounded-full bg-gradient-primary shadow-[0_0_12px_var(--primary)] transition-[width] duration-700 ease-out"
+            className={cn(
+              "absolute right-[5.5%] left-[5.5%] h-0.5 rounded-full bg-border",
+              compact ? "top-4" : "top-5",
+            )}
+          />
+          <div
+            className={cn(
+              "absolute left-[5.5%] h-0.5 rounded-full transition-[width] duration-700 ease-out",
+              compact ? "top-4" : "top-5",
+              failed
+                ? "bg-destructive shadow-[0_0_12px_var(--destructive)]"
+                : "bg-gradient-primary shadow-[0_0_12px_var(--primary)]",
+            )}
             style={{ width: `calc(${pct / 100} * 89%)` }}
           />
-          {stages.map((s, i) => {
-            const isDone = done || i < current;
+          {TRACK_STEPS.map((id, i) => {
+            if (id === "failed") return null;
+            const Icon = PIPELINE_ICONS[id];
+            const isDone = done || (!failed && i < current);
             const active = !done && i === current;
+            const isFailNode = failed && active;
             return (
-              <li key={s.key} className="relative flex flex-col items-center text-center">
-                <span className={cn(
-                  "relative z-10 grid size-10 place-items-center rounded-full border transition-all duration-500",
-                  isDone && "border-primary bg-primary text-primary-foreground",
-                  active && "scale-110 border-primary bg-background text-primary shadow-[0_0_0_6px_color-mix(in_oklab,var(--primary)_15%,transparent)]",
-                  !isDone && !active && "border-border bg-background text-muted-foreground",
-                )}>
-                  {active && <span className="absolute inset-0 animate-ping rounded-full border border-primary/60" />}
-                  {isDone ? <Check key="c" className="animate-pop size-4" strokeWidth={3} /> : active ? <Loader2 className="size-4 animate-spin" /> : <s.icon className="size-4" />}
+              <li
+                key={id}
+                className="relative flex flex-col items-center text-center"
+              >
+                <span
+                  className={cn(
+                    "relative z-10 grid place-items-center rounded-full border transition-all duration-500",
+                    compact ? "size-8" : "size-9 md:size-10",
+                    isDone &&
+                      "border-primary bg-primary text-primary-foreground",
+                    active &&
+                      !isFailNode &&
+                      "scale-110 border-primary bg-background text-primary shadow-[0_0_0_6px_color-mix(in_oklab,var(--primary)_15%,transparent)]",
+                    isFailNode &&
+                      "scale-110 border-destructive bg-background text-destructive shadow-[0_0_0_6px_color-mix(in_oklab,var(--destructive)_18%,transparent)]",
+                    !isDone &&
+                      !active &&
+                      "border-border bg-background text-muted-foreground",
+                  )}
+                >
+                  {active && !isFailNode ? (
+                    <span className="absolute inset-0 animate-ping rounded-full border border-primary/60" />
+                  ) : null}
+                  {isFailNode ? (
+                    <X className="size-3.5" strokeWidth={3} />
+                  ) : isDone ? (
+                    <Check className="animate-pop size-3.5" strokeWidth={3} />
+                  ) : active ? (
+                    <Loader2 className="size-3.5 animate-spin" />
+                  ) : (
+                    <Icon className="size-3.5" />
+                  )}
                 </span>
-                <span className={cn("mt-2.5 px-1.5 text-[11px] leading-tight transition-colors", isDone || active ? "font-medium text-foreground" : "text-muted-foreground")}>{s.label}</span>
+                {!compact ? (
+                  <span
+                    className={cn(
+                      "mt-2 px-1 text-[10px] leading-tight transition-colors md:text-[11px]",
+                      isDone || active
+                        ? "font-medium text-foreground"
+                        : "text-muted-foreground",
+                      isFailNode && "text-destructive",
+                    )}
+                  >
+                    {DEPLOY_FLOW_STEP_LABELS[id]}
+                  </span>
+                ) : null}
               </li>
             );
           })}
         </ol>
       </div>
 
-      {/* Live log */}
-      <div className="mt-5 rounded-2xl border border-ink-border bg-ink p-6 font-mono text-[12px] leading-6 text-ink-foreground">
-        {stages.slice(0, done ? stages.length : current + 1).map((s, i) => {
-          const finished = done || i < current;
-          return (
-            <div key={s.key} className="animate-fade-up grid grid-cols-[18px_120px_minmax(0,1fr)] gap-3">
-              <span>{finished ? <Check className="mt-1.5 size-3 text-success" /> : <Loader2 className="mt-1.5 size-3 animate-spin text-primary" />}</span>
-              <span className="text-ink-muted">{s.key}</span>
-              <span className={cn("truncate", !finished && "text-primary")}>{finished ? s.log : `${s.label}…`}</span>
-            </div>
-          );
-        })}
-      </div>
+      {!compact ? (
+        <div className="mt-4 max-h-28 overflow-y-auto rounded-2xl border border-ink-border bg-ink p-4 font-mono text-[11px] leading-5 text-ink-foreground md:text-[12px] md:leading-6">
+          {logs.length === 0 ? (
+            <p className="text-ink-muted">Waiting for draft…</p>
+          ) : (
+            logs.map((line) => (
+              <div
+                key={`${line.key}-${line.message}`}
+                className="animate-fade-up grid grid-cols-[18px_100px_minmax(0,1fr)] gap-2 md:grid-cols-[18px_120px_minmax(0,1fr)] md:gap-3"
+              >
+                <span>
+                  {line.state === "done" ? (
+                    <Check className="mt-1 size-3 text-success" />
+                  ) : line.state === "error" ? (
+                    <X className="mt-1 size-3 text-destructive" />
+                  ) : (
+                    <Loader2 className="mt-1 size-3 animate-spin text-primary" />
+                  )}
+                </span>
+                <span className="truncate text-ink-muted">{line.label}</span>
+                <span
+                  className={cn(
+                    "truncate",
+                    line.state === "active" && "text-primary",
+                    line.state === "error" && "text-destructive",
+                  )}
+                >
+                  {line.message}
+                </span>
+              </div>
+            ))
+          )}
+        </div>
+      ) : (
+        <p className="mt-3 truncate font-mono text-[11px] text-muted-foreground">
+          {logs[logs.length - 1]?.message ?? DEPLOY_FLOW_STEP_LABELS[TRACK_STEPS[current] ?? "draft"]}
+        </p>
+      )}
     </div>
   );
 }

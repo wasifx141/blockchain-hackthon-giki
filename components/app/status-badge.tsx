@@ -1,4 +1,4 @@
-import type { DeploymentStatus } from "@/lib/mock-data";
+import type { DeploymentStatus } from "@/lib/deployments/types";
 import { cn } from "@/lib/utils";
 
 const styles: Record<DeploymentStatus, { label: string; cls: string; dot: string }> = {

@@ -33,9 +33,17 @@ model Deployment {
   /// Full Solidity used at deploy — required for cross-chain conversion.
   source               String?
   summary              String?
+  /// AI-generated animated walkthrough model (SimulationModel JSON).
+  simulation           Json?
   /// Prior deployment this was converted from (same logic, other chain).
   originalDeploymentId String?          @map("original_deployment_id") @db.Uuid
   status               DeploymentStatus @default(active)
+  /// Receipt gasUsed (decimal bigint string). Null on legacy rows.
+  gasUsed              String?          @map("gas_used")
+  /// Receipt effectiveGasPrice (decimal bigint string wei). Null on legacy rows.
+  effectiveGasPrice    String?          @map("effective_gas_price")
+  /// gasUsed * effectiveGasPrice (decimal bigint string wei). Null on legacy rows.
+  feeWei               String?          @map("fee_wei")
   deployedAt           DateTime         @map("deployed_at") @db.Timestamptz(6)
   archivedAt           DateTime?        @map("archived_at") @db.Timestamptz(6)
   createdAt            DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)

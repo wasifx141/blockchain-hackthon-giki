@@ -16,6 +16,7 @@ import {
   toDeploymentsErrorResponse,
 } from "@/lib/db/errors";
 import type { Abi } from "@/lib/pipeline/types";
+import { normalizeSimulationModel } from "@/lib/simulation/parse";
 
 function parseIncludeArchived(raw: string | null): boolean {
   if (!raw) {
@@ -64,7 +65,11 @@ type PostBody = {
   bytecode?: unknown;
   source?: unknown;
   summary?: unknown;
+  simulation?: unknown;
   originalDeploymentId?: unknown;
+  gasUsed?: unknown;
+  effectiveGasPrice?: unknown;
+  feeWei?: unknown;
   deployedAt?: unknown;
 };
 
@@ -130,6 +135,8 @@ export async function POST(request: Request) {
       );
     }
 
+    const simulation = normalizeSimulationModel(body.simulation);
+
     const record = await createDeployment({
       walletAddress: body.walletAddress,
       contractAddress: body.contractAddress,
@@ -142,9 +149,15 @@ export async function POST(request: Request) {
         : {}),
       ...(typeof body.source === "string" ? { source: body.source } : {}),
       ...(typeof body.summary === "string" ? { summary: body.summary } : {}),
+      ...(simulation ? { simulation } : {}),
       ...(typeof body.originalDeploymentId === "string"
         ? { originalDeploymentId: body.originalDeploymentId }
         : {}),
+      ...(typeof body.gasUsed === "string" ? { gasUsed: body.gasUsed } : {}),
+      ...(typeof body.effectiveGasPrice === "string"
+        ? { effectiveGasPrice: body.effectiveGasPrice }
+        : {}),
+      ...(typeof body.feeWei === "string" ? { feeWei: body.feeWei } : {}),
       ...(typeof body.deployedAt === "number" ||
       typeof body.deployedAt === "string"
         ? { deployedAt: body.deployedAt }

@@ -2,6 +2,8 @@
  * Client-safe chat history types (API + UI).
  */
 
+import type { SimulationModel } from "@/lib/simulation/types";
+
 export type ChatSessionSummary = {
   id: string;
   title: string;
@@ -24,5 +26,6 @@ export type ChatSessionDetail = ChatSessionSummary & {
     contractName: string;
     chainId: number;
     summary?: string;
+    simulation?: SimulationModel;
   } | null;
 };

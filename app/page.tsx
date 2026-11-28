@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 };
 
 /**
- * Marketing landing. Previous verify/home UI moved to /verify (not deleted).
+ * Marketing landing. Previous verify/home UI lives under Settings → Wallet.
  */
 export default function Home() {
   return <LandingPage />;

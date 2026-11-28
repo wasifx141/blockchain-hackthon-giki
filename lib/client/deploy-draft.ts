@@ -4,16 +4,21 @@
  */
 
 import type { ChatCompileError } from "@/lib/ai/types";
+import type { SimulationModel } from "@/lib/simulation/types";
+import { normalizeSimulationModel } from "@/lib/simulation/parse";
 
 export const DEPLOY_DRAFT_STORAGE_KEY = "chainpilot.deployDraft.v1";
 export const CHAT_SESSION_STORAGE_KEY = "chainpilot.chatSessionId.v1";
 export const PENDING_COMPILE_ERROR_KEY = "chainpilot.pendingCompileError.v1";
+export const PENDING_REQUIREMENTS_KEY = "chainpilot.pendingRequirements.v1";
 
 export type DeployDraft = {
   contractSource: string;
   contractName: string;
   chainId: number;
   summary?: string;
+  /** AI walkthrough model for pre-deploy /simulate preview. */
+  simulation?: SimulationModel;
   /** Chat session that produced this draft (optional). */
   sessionId?: string;
   /**
@@ -23,8 +28,12 @@ export type DeployDraft = {
   originalDeploymentId?: string;
   /** When true, deploy UI should keep target chain locked to draft.chainId. */
   conversionLocked?: boolean;
+  /** Last constructor arg strings entered on /deploy (survives remount). */
+  constructorArgs?: string[];
   updatedAt: number;
 };
+
+const CONSTRUCTOR_ARGS_KEY = "chainpilot.constructorArgs.v1";
 
 function canUseStorage(): boolean {
   return typeof window !== "undefined" && typeof sessionStorage !== "undefined";
@@ -100,6 +109,10 @@ export function loadDeployDraft(): DeployDraft | null {
     if (typeof parsed.summary === "string") {
       draft.summary = parsed.summary;
     }
+    const simulation = normalizeSimulationModel(parsed.simulation);
+    if (simulation) {
+      draft.simulation = simulation;
+    }
     if (typeof parsed.sessionId === "string") {
       draft.sessionId = parsed.sessionId;
     }
@@ -109,7 +122,56 @@ export function loadDeployDraft(): DeployDraft | null {
     if (parsed.conversionLocked === true) {
       draft.conversionLocked = true;
     }
+    if (
+      Array.isArray(parsed.constructorArgs) &&
+      parsed.constructorArgs.every((v) => typeof v === "string")
+    ) {
+      draft.constructorArgs = parsed.constructorArgs as string[];
+    }
     return draft;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Persist constructor field values keyed by contract+chain so recompile
+ * and remounts don't force the user to re-type addresses.
+ */
+export function saveConstructorArgs(
+  key: { contractName: string; chainId: number },
+  args: string[],
+): void {
+  if (!canUseStorage()) return;
+  try {
+    const raw = sessionStorage.getItem(CONSTRUCTOR_ARGS_KEY);
+    const map =
+      raw && typeof raw === "string"
+        ? (JSON.parse(raw) as Record<string, string[]>)
+        : {};
+    const id = `${key.chainId}:${key.contractName.trim()}`;
+    map[id] = args;
+    sessionStorage.setItem(CONSTRUCTOR_ARGS_KEY, JSON.stringify(map));
+  } catch {
+    // ignore quota / parse errors
+  }
+}
+
+export function loadConstructorArgs(key: {
+  contractName: string;
+  chainId: number;
+}): string[] | null {
+  if (!canUseStorage()) return null;
+  try {
+    const raw = sessionStorage.getItem(CONSTRUCTOR_ARGS_KEY);
+    if (!raw) return null;
+    const map = JSON.parse(raw) as Record<string, unknown>;
+    const id = `${key.chainId}:${key.contractName.trim()}`;
+    const value = map[id];
+    if (!Array.isArray(value) || !value.every((v) => typeof v === "string")) {
+      return null;
+    }
+    return value as string[];
   } catch {
     return null;
   }
@@ -150,8 +212,52 @@ export function consumePendingCompileError(): ChatCompileError | null {
       details: Array.isArray(parsed.details)
         ? parsed.details.filter((d): d is string => typeof d === "string")
         : undefined,
+      contractSource:
+        typeof parsed.contractSource === "string"
+          ? parsed.contractSource
+          : undefined,
+      contractName:
+        typeof parsed.contractName === "string"
+          ? parsed.contractName
+          : undefined,
+      chainId:
+        typeof parsed.chainId === "number" ? parsed.chainId : undefined,
     };
   } catch {
     return null;
   }
+}
+
+/** Stash external-LLM requirements text for /chat auto-send. */
+export function savePendingRequirements(text: string): void {
+  const trimmed = text.trim();
+  if (!trimmed || !canUseStorage()) {
+    return;
+  }
+  sessionStorage.setItem(PENDING_REQUIREMENTS_KEY, trimmed);
+}
+
+/** Read and clear pending requirements (dashboard → chat handoff). */
+export function consumePendingRequirements(): string | null {
+  if (!canUseStorage()) {
+    return null;
+  }
+  const raw = sessionStorage.getItem(PENDING_REQUIREMENTS_KEY);
+  if (!raw) {
+    return null;
+  }
+  sessionStorage.removeItem(PENDING_REQUIREMENTS_KEY);
+  const trimmed = raw.trim();
+  return trimmed || null;
+}
+
+/** Prefix used when sending external requirements into chat. */
+export function formatRequirementsChatMessage(requirements: string): string {
+  return [
+    "Here are my finalized contract requirements from an external LLM:",
+    "",
+    requirements.trim(),
+    "",
+    "Please generate the ChainPilot contract from these requirements. Do not re-ask facts that are already answered; only ask about fields still marked TBD.",
+  ].join("\n");
 }

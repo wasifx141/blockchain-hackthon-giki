@@ -1,12 +1,19 @@
 /**
- * PATCH /api/deployments/[id]
+ * GET    /api/deployments/[id]
+ * PATCH  /api/deployments/[id]
+ * DELETE /api/deployments/[id]
  *
- * Body: { action: 'archive' | 'unarchive' | 'setStatus', status?: 'active'|'paused', walletAddress? }
+ * PATCH body: { action: 'archive' | 'unarchive' | 'setStatus', status?: 'active'|'paused', walletAddress? }
+ * DELETE body: { walletAddress? }
  */
 
 import { NextResponse } from "next/server";
 
-import { patchDeployment } from "@/lib/db/deployments";
+import {
+  deleteDeployment,
+  getDeploymentRecord,
+  patchDeployment,
+} from "@/lib/db/deployments";
 import {
   DeploymentsApiError,
   toDeploymentsErrorResponse,
@@ -16,9 +23,30 @@ type RouteContext = {
   params: Promise<{ id: string }>;
 };
 
+export async function GET(_request: Request, context: RouteContext) {
+  try {
+    const { id } = await context.params;
+    if (!id || typeof id !== "string") {
+      throw new DeploymentsApiError(
+        "INVALID_BODY",
+        "Missing deployment id.",
+        400,
+      );
+    }
+    const record = await getDeploymentRecord(id);
+    return NextResponse.json({ success: true, deployment: record });
+  } catch (error) {
+    return toDeploymentsErrorResponse(error);
+  }
+}
+
 type PatchBody = {
   action?: unknown;
   status?: unknown;
+  walletAddress?: unknown;
+};
+
+type DeleteBody = {
   walletAddress?: unknown;
 };
 
@@ -90,6 +118,46 @@ export async function PATCH(request: Request, context: RouteContext) {
     }
 
     return NextResponse.json({ success: true, deployment: record });
+  } catch (error) {
+    return toDeploymentsErrorResponse(error);
+  }
+}
+
+export async function DELETE(request: Request, context: RouteContext) {
+  try {
+    const { id } = await context.params;
+    if (!id || typeof id !== "string") {
+      throw new DeploymentsApiError(
+        "INVALID_BODY",
+        "Missing deployment id.",
+        400,
+      );
+    }
+
+    let body: DeleteBody = {};
+    try {
+      const text = await request.text();
+      if (text.trim()) {
+        body = JSON.parse(text) as DeleteBody;
+      }
+    } catch {
+      throw new DeploymentsApiError(
+        "INVALID_BODY",
+        "Invalid JSON body.",
+        400,
+      );
+    }
+
+    const walletAddress =
+      typeof body.walletAddress === "string"
+        ? body.walletAddress
+        : undefined;
+
+    const result = await deleteDeployment(id, {
+      ...(walletAddress ? { walletAddress } : {}),
+    });
+
+    return NextResponse.json({ success: true, id: result.id });
   } catch (error) {
     return toDeploymentsErrorResponse(error);
   }

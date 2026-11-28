@@ -3,11 +3,14 @@
  * Works with OpenAI, Groq, Together, Ollama (`/v1`), Gemini OpenAI compat, etc.
  *
  * Env:
- *   AI_BASE_URL      OpenAI-compatible base URL
- *   AI_API_KEY       Bearer token (or use OPENAI_API_KEY / GEMINI_API_KEY)
- *   AI_MODEL         model id
- *   OPENAI_API_KEY   when set, prefers OpenAI (api.openai.com)
- *   GEMINI_API_KEY   when set (and no OpenAI key), uses Gemini OpenAI-compat
+ *   AI_BASE_URL          OpenAI-compatible base URL
+ *   AI_API_KEY           Bearer token (or use OPENAI_API_KEY / GEMINI_API_KEY)
+ *   AI_MODEL             model id
+ *   OPENAI_API_KEY       when set without AI_BASE_URL, prefers OpenAI; also auto-fallback
+ *   GEMINI_API_KEY       when set (and no OpenAI-forced primary), uses Gemini OpenAI-compat
+ *   AI_FALLBACK_BASE_URL optional second provider base (same OpenAI-compat shape)
+ *   AI_FALLBACK_API_KEY  optional second provider key
+ *   AI_FALLBACK_MODEL    optional second model (reuses primary base/key if URL unset)
  */
 
 import type { ProviderMessage } from "@/lib/ai/types";
@@ -29,6 +32,8 @@ export const OPENAI_COMPAT = {
 export const GEMINI_OPENAI_COMPAT = {
   baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
   model: "gemini-3-flash-preview",
+  /** Stable model used when the primary Gemini model is overloaded. */
+  fallbackModel: "gemini-2.5-flash",
 } as const;
 
 export type AiClientConfig = {
@@ -36,6 +41,12 @@ export type AiClientConfig = {
   apiKey: string;
   model: string;
   timeoutMs: number;
+};
+
+export type AiProviderSlot = {
+  /** Short label for logs (e.g. "primary", "openai-fallback"). */
+  name: string;
+  config: AiClientConfig;
 };
 
 export type ChatCompletionOptions = {
@@ -46,6 +57,8 @@ export type ChatCompletionOptions = {
   /** Override model for a single call. */
   model?: string;
   timeoutMs?: number;
+  /** Skip multi-provider fallback (default: false — try fallbacks on transient errors). */
+  disableFallback?: boolean;
 };
 
 export type ChatCompletionResult = {
@@ -53,6 +66,8 @@ export type ChatCompletionResult = {
   model: string;
   usedJsonResponseFormat: boolean;
   finishReason?: string;
+  /** Which provider slot produced the result. */
+  provider?: string;
 };
 
 export class AiClientError extends Error {
@@ -87,8 +102,24 @@ function envOrUndefined(value: string | undefined): string | undefined {
   return trimmed ? trimmed : undefined;
 }
 
+function sameEndpoint(a: AiClientConfig, b: AiClientConfig): boolean {
+  return (
+    trimTrailingSlash(a.baseUrl) === trimTrailingSlash(b.baseUrl) &&
+    a.model === b.model &&
+    a.apiKey === b.apiKey
+  );
+}
+
+function isGeminiBase(baseUrl: string): boolean {
+  return baseUrl.includes("generativelanguage.googleapis.com");
+}
+
+function isOpenAiBase(baseUrl: string): boolean {
+  return baseUrl.includes("api.openai.com");
+}
+
 /**
- * Resolve client config from environment (with Phase 4 defaults).
+ * Resolve primary client config from environment (with Phase 4 defaults).
  * Priority: explicit AI_* → OPENAI_API_KEY → GEMINI_API_KEY → Ollama defaults.
  */
 export function getAiClientConfig(
@@ -100,28 +131,31 @@ export function getAiClientConfig(
   const envApiKey = envOrUndefined(process.env.AI_API_KEY);
   const envModel = envOrUndefined(process.env.AI_MODEL);
 
-  // OPENAI_API_KEY present → force OpenAI. Else GEMINI_API_KEY → Gemini.
-  // Explicit AI_* still wins for base/model when not auto-routing.
-  const useOpenAI = Boolean(openaiKey);
-  const useGemini = !useOpenAI && Boolean(geminiKey);
+  // Explicit AI_BASE_URL wins. Otherwise OPENAI_API_KEY → OpenAI, else Gemini.
+  const useOpenAI = !envBaseUrl && Boolean(openaiKey);
+  const useGemini = !envBaseUrl && !useOpenAI && Boolean(geminiKey);
 
   const baseUrl =
     overrides.baseUrl ??
-    (useOpenAI ? OPENAI_COMPAT.baseUrl : undefined) ??
-    (useGemini && !envBaseUrl ? GEMINI_OPENAI_COMPAT.baseUrl : undefined) ??
     envBaseUrl ??
+    (useOpenAI ? OPENAI_COMPAT.baseUrl : undefined) ??
+    (useGemini ? GEMINI_OPENAI_COMPAT.baseUrl : undefined) ??
     AI_CLIENT_DEFAULTS.baseUrl;
   const apiKey =
     overrides.apiKey ??
     envApiKey ??
-    (useOpenAI ? openaiKey : undefined) ??
-    (useGemini ? geminiKey : undefined) ??
+    (useOpenAI || isOpenAiBase(baseUrl) ? openaiKey : undefined) ??
+    (useGemini || isGeminiBase(baseUrl) ? geminiKey : undefined) ??
+    openaiKey ??
+    geminiKey ??
     AI_CLIENT_DEFAULTS.apiKey;
   const model =
     overrides.model ??
-    (useOpenAI ? OPENAI_COMPAT.model : undefined) ??
-    (useGemini && !envModel ? GEMINI_OPENAI_COMPAT.model : undefined) ??
     envModel ??
+    (useOpenAI ? OPENAI_COMPAT.model : undefined) ??
+    (useGemini ? GEMINI_OPENAI_COMPAT.model : undefined) ??
+    (isGeminiBase(baseUrl) ? GEMINI_OPENAI_COMPAT.model : undefined) ??
+    (isOpenAiBase(baseUrl) ? OPENAI_COMPAT.model : undefined) ??
     AI_CLIENT_DEFAULTS.model;
   const timeoutMs =
     overrides.timeoutMs ??
@@ -135,6 +169,107 @@ export function getAiClientConfig(
     model,
     timeoutMs,
   };
+}
+
+/**
+ * Ordered provider list: primary, then configured / auto fallbacks.
+ * Dedupes identical endpoint+model+key slots.
+ */
+export function resolveAiProviders(
+  overrides: Partial<AiClientConfig> = {},
+): AiProviderSlot[] {
+  const primary = getAiClientConfig(overrides);
+  const slots: AiProviderSlot[] = [{ name: "primary", config: primary }];
+
+  const pushUnique = (name: string, config: AiClientConfig) => {
+    if (slots.some((s) => sameEndpoint(s.config, config))) return;
+    slots.push({ name, config });
+  };
+
+  const timeoutMs = primary.timeoutMs;
+  const fallbackBase = envOrUndefined(process.env.AI_FALLBACK_BASE_URL);
+  const fallbackKey = envOrUndefined(process.env.AI_FALLBACK_API_KEY);
+  const fallbackModel = envOrUndefined(process.env.AI_FALLBACK_MODEL);
+
+  if (fallbackBase || fallbackModel || fallbackKey) {
+    pushUnique("env-fallback", {
+      baseUrl: trimTrailingSlash(fallbackBase ?? primary.baseUrl),
+      apiKey: fallbackKey ?? primary.apiKey,
+      model: fallbackModel ?? primary.model,
+      timeoutMs,
+    });
+  }
+
+  const openaiKey = envOrUndefined(process.env.OPENAI_API_KEY);
+  const geminiKey = envOrUndefined(process.env.GEMINI_API_KEY);
+
+  // Cross-provider auto-fallback when the other key is available.
+  if (openaiKey && !isOpenAiBase(primary.baseUrl)) {
+    pushUnique("openai-fallback", {
+      baseUrl: OPENAI_COMPAT.baseUrl,
+      apiKey: openaiKey,
+      model: OPENAI_COMPAT.model,
+      timeoutMs,
+    });
+  }
+
+  if (geminiKey && !isGeminiBase(primary.baseUrl)) {
+    pushUnique("gemini-fallback", {
+      baseUrl: GEMINI_OPENAI_COMPAT.baseUrl,
+      apiKey: geminiKey,
+      model: GEMINI_OPENAI_COMPAT.model,
+      timeoutMs,
+    });
+  }
+
+  // Same Gemini endpoint, stable model — helps when preview models are overloaded.
+  if (isGeminiBase(primary.baseUrl)) {
+    const altModel =
+      envOrUndefined(process.env.AI_GEMINI_FALLBACK_MODEL) ??
+      GEMINI_OPENAI_COMPAT.fallbackModel;
+    if (altModel !== primary.model) {
+      pushUnique("gemini-model-fallback", {
+        baseUrl: primary.baseUrl,
+        apiKey: geminiKey ?? primary.apiKey,
+        model: altModel,
+        timeoutMs,
+      });
+    }
+  }
+
+  return slots;
+}
+
+/**
+ * True when the failure is worth trying another provider / model.
+ */
+export function isTransientProviderFailure(error: AiClientError): boolean {
+  if (error.code === "TIMEOUT" || error.code === "NETWORK") return true;
+  if (error.code === "EMPTY_RESPONSE") return true;
+  if (error.code !== "HTTP_ERROR") return false;
+
+  if (
+    error.status === 429 ||
+    error.status === 500 ||
+    error.status === 502 ||
+    error.status === 503 ||
+    error.status === 504
+  ) {
+    return true;
+  }
+
+  const haystack = `${error.message}\n${error.providerBody ?? ""}`.toLowerCase();
+  return (
+    haystack.includes("high demand") ||
+    haystack.includes("overloaded") ||
+    haystack.includes("unavailable") ||
+    haystack.includes("capacity") ||
+    haystack.includes("rate limit") ||
+    haystack.includes("resource_exhausted") ||
+    haystack.includes("temporarily") ||
+    haystack.includes("try again") ||
+    haystack.includes("quota")
+  );
 }
 
 function assertConfigured(config: AiClientConfig): void {
@@ -257,23 +392,12 @@ function extractContent(json: ProviderChatResponse): {
   };
 }
 
-/**
- * Call an OpenAI-compatible /chat/completions endpoint.
- * When responseFormatJson is true, retries once without response_format if rejected.
- */
-export async function chatCompletion(
+async function chatCompletionOnProvider(
   options: ChatCompletionOptions,
-  configOverrides: Partial<AiClientConfig> = {},
+  config: AiClientConfig,
+  providerName: string,
 ): Promise<ChatCompletionResult> {
-  const config = getAiClientConfig(configOverrides);
   assertConfigured(config);
-
-  if (!options.messages?.length) {
-    throw new AiClientError(
-      "MISCONFIGURED",
-      "chatCompletion requires a non-empty messages array.",
-    );
-  }
 
   const model = options.model ?? config.model;
   const temperature = options.temperature ?? AI_CLIENT_DEFAULTS.temperature;
@@ -327,6 +451,7 @@ export async function chatCompletion(
       model: extracted.model ?? model,
       usedJsonResponseFormat: withJsonFormat,
       finishReason: extracted.finishReason,
+      provider: providerName,
     };
   };
 
@@ -349,10 +474,74 @@ export async function chatCompletion(
         ))
     ) {
       console.warn(
-        "[ChainPilot AI] response_format=json_object rejected; retrying without it.",
+        `[ChainPilot AI] ${providerName}: response_format=json_object rejected; retrying without it.`,
       );
       return attempt(false);
     }
     throw error;
   }
+}
+
+/**
+ * Call an OpenAI-compatible /chat/completions endpoint.
+ * When responseFormatJson is true, retries once without response_format if rejected.
+ * On transient failures (high demand, 429, 503, timeout, …), tries configured fallbacks.
+ */
+export async function chatCompletion(
+  options: ChatCompletionOptions,
+  configOverrides: Partial<AiClientConfig> = {},
+): Promise<ChatCompletionResult> {
+  if (!options.messages?.length) {
+    throw new AiClientError(
+      "MISCONFIGURED",
+      "chatCompletion requires a non-empty messages array.",
+    );
+  }
+
+  const providers = options.disableFallback
+    ? [{ name: "primary", config: getAiClientConfig(configOverrides) }]
+    : resolveAiProviders(configOverrides);
+
+  if (providers.length === 0) {
+    throw new AiClientError(
+      "MISCONFIGURED",
+      "No AI providers configured. Set AI_* / GEMINI_API_KEY / OPENAI_API_KEY.",
+    );
+  }
+
+  let lastError: AiClientError | undefined;
+
+  for (let i = 0; i < providers.length; i++) {
+    const slot = providers[i]!;
+    try {
+      const result = await chatCompletionOnProvider(
+        options,
+        slot.config,
+        slot.name,
+      );
+      if (i > 0) {
+        console.warn(
+          `[ChainPilot AI] succeeded via fallback "${slot.name}" (${slot.config.model}).`,
+        );
+      }
+      return result;
+    } catch (error) {
+      if (!(error instanceof AiClientError)) throw error;
+      lastError = error;
+
+      const hasNext = i < providers.length - 1;
+      if (!hasNext || !isTransientProviderFailure(error)) {
+        throw error;
+      }
+
+      console.warn(
+        `[ChainPilot AI] "${slot.name}" failed (${error.code}${error.status ? ` ${error.status}` : ""}): ${error.message.slice(0, 180)}. Trying fallback…`,
+      );
+    }
+  }
+
+  throw (
+    lastError ??
+    new AiClientError("NETWORK", "All AI providers failed.")
+  );
 }

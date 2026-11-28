@@ -1,10 +1,10 @@
 /**
  * RainbowKit + wagmi config for ChainPilot.
  * Chains and RPCs come from lib/chains.ts (single source of truth).
+ * Browser reads go through /api/rpc so public Fuji rate limits are handled server-side.
  */
 import { getDefaultConfig } from "@rainbow-me/rainbowkit";
-import { type Chain } from "viem";
-import { http } from "wagmi";
+import { type Chain, http } from "viem";
 import {
   avalanche,
   avalancheFuji,
@@ -39,6 +39,12 @@ const WAGMI_BASE_BY_ID: Partial<Record<number, Chain>> = {
  */
 function toWagmiChain(entry: SupportedChain): Chain {
   const base = WAGMI_BASE_BY_ID[entry.id];
+  // Wallet network adds should use the same-origin proxy, not Avalanche's
+  // public endpoint. Server render keeps the direct URL (no window).
+  const httpUrls =
+    typeof window !== "undefined"
+      ? [`${window.location.origin}/api/rpc/${entry.id}`]
+      : [...entry.rpcUrls];
 
   if (base) {
     return {
@@ -46,7 +52,7 @@ function toWagmiChain(entry: SupportedChain): Chain {
       name: entry.name,
       nativeCurrency: entry.nativeCurrency,
       rpcUrls: {
-        default: { http: [entry.rpcUrl] },
+        default: { http: httpUrls },
       },
       blockExplorers: {
         default: {
@@ -63,7 +69,7 @@ function toWagmiChain(entry: SupportedChain): Chain {
     name: entry.name,
     nativeCurrency: entry.nativeCurrency,
     rpcUrls: {
-      default: { http: [entry.rpcUrl] },
+      default: { http: httpUrls },
     },
     blockExplorers: {
       default: {
@@ -83,11 +89,26 @@ function getWagmiChains(): [Chain, ...Chain[]] {
   return chains as [Chain, ...Chain[]];
 }
 
+function transportForChain(entry: SupportedChain) {
+  // Client bundle: same-origin proxy (rotates upstreams, caches hot reads).
+  // Server render: direct healthy upstream. No RPC calls happen during SSR.
+  const url =
+    typeof window !== "undefined"
+      ? `${window.location.origin}/api/rpc/${entry.id}`
+      : entry.rpcUrls[0];
+
+  return http(url, {
+    timeout: 25_000,
+    retryCount: 2,
+    retryDelay: 500,
+  });
+}
+
 const wagmiChains = getWagmiChains();
 
 const transports = Object.fromEntries(
-  getSupportedChains().map((chain) => [chain.id, http(chain.rpcUrl)]),
-) as Record<(typeof wagmiChains)[number]["id"], ReturnType<typeof http>>;
+  getSupportedChains().map((chain) => [chain.id, transportForChain(chain)]),
+) as Record<(typeof wagmiChains)[number]["id"], ReturnType<typeof transportForChain>>;
 
 export const config = getDefaultConfig({
   appName: "ChainPilot",
@@ -95,4 +116,5 @@ export const config = getDefaultConfig({
   chains: wagmiChains,
   transports,
   ssr: true,
+  pollingInterval: 12_000,
 });

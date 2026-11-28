@@ -1,324 +1,516 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Copy, Plus, KeyRound, Trash2, Check } from "lucide-react";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { ConnectButton } from "@rainbow-me/rainbowkit";
+import {
+  Check,
+  Unplug,
+  ShieldCheck,
+  Wallet,
+  Eye,
+  Link2,
+  Lock,
+} from "lucide-react";
 import { toast } from "sonner";
-import { useAccount } from "wagmi";
+import { useAccount, useChainId, useDisconnect } from "wagmi";
+
+import { OwnerChecker } from "@/components/owner-checker";
+import { PageHeader } from "@/components/app/page-header";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { PageHeader } from "@/components/app/page-header";
-import { ChainIcon } from "@/components/app/chain-icon";
-import { shortAddress, type ChainId } from "@/lib/mock-data";
+import { getSupportedChain, isSupportedChain } from "@/lib/chains";
+import {
+  clearDummyAuthSession,
+  getDummyAuthSession,
+  setDummyAuthSession,
+} from "@/lib/dummy-auth";
+import { shortAddress } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 function Panel({
   title,
   description,
   children,
   footer,
+  className,
 }: {
   title: string;
   description: string;
   children: ReactNode;
   footer?: ReactNode;
+  className?: string;
 }) {
   return (
-    <section className="rounded-2xl border glass shadow-soft">
+    <section
+      className={cn(
+        "rounded-2xl border glass shadow-soft animate-fade-up",
+        className,
+      )}
+    >
       <div className="border-b px-8 py-6">
         <h2 className="text-sm font-semibold text-foreground">{title}</h2>
-        <p className="text-xs text-muted-foreground">{description}</p>
+        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+          {description}
+        </p>
       </div>
       <div className="p-8">{children}</div>
-      {footer && (
-        <div className="flex justify-end border-t bg-muted/30 px-8 py-4">
+      {footer ? (
+        <div className="flex justify-end gap-3 border-t bg-muted/30 px-8 py-4">
           {footer}
         </div>
-      )}
+      ) : null}
     </section>
   );
 }
 
-const save = () => toast.success("Changes saved");
+function initialsFromName(name: string, email: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0]![0] ?? ""}${parts[1]![0] ?? ""}`.toUpperCase();
+  }
+  if (parts.length === 1 && parts[0]!.length > 0) {
+    return parts[0]!.slice(0, 2).toUpperCase();
+  }
+  if (email.trim().length > 0) {
+    return email.trim().slice(0, 2).toUpperCase();
+  }
+  return "CP";
+}
 
-const FAKE_WALLETS: { n: string; a: string; c: ChainId; primary: boolean }[] = [
-  { n: "MetaMask", a: "0x7aF3…19bE", c: "base", primary: true },
-  { n: "Coinbase Wallet", a: "0x91Fd…c3A0", c: "arbitrum", primary: false },
-];
+type SettingsTab = "profile" | "wallet" | "verify";
 
-/**
- * Settings — mostly dummy UI with TODOs for backends.
- * Wallets tab shows the real wagmi address when connected.
- */
-export default function SettingsPage() {
+function parseTab(value: string | null): SettingsTab {
+  if (value === "wallet") return "wallet";
+  if (value === "verify") return "verify";
+  return "profile";
+}
+
+function SettingsPageContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const tab = parseTab(searchParams.get("tab"));
+
   const { address, isConnected } = useAccount();
+  const chainId = useChainId();
+  const { disconnect, isPending: isDisconnecting } = useDisconnect();
+
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [hydrated, setHydrated] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [disconnectOpen, setDisconnectOpen] = useState(false);
+
+  useEffect(() => {
+    const session = getDummyAuthSession();
+    if (session) {
+      setName(session.name ?? "");
+      setEmail(session.email ?? "");
+    }
+    setHydrated(true);
+  }, []);
+
+  const initials = useMemo(
+    () => initialsFromName(name, email),
+    [name, email],
+  );
+
+  const currentChain = getSupportedChain(chainId);
+  const chainLabel = currentChain
+    ? currentChain.name
+    : isSupportedChain(chainId)
+      ? `Chain ${chainId}`
+      : chainId
+        ? `Chain ${chainId} (unsupported)`
+        : null;
+
+  const setTab = (next: string) => {
+    const value = parseTab(next);
+    const params = new URLSearchParams(searchParams.toString());
+    if (value === "profile") {
+      params.delete("tab");
+    } else {
+      params.set("tab", value);
+    }
+    const qs = params.toString();
+    router.replace(qs ? `/settings?${qs}` : "/settings", { scroll: false });
+  };
+
+  const saveProfile = () => {
+    const trimmedEmail = email.trim();
+    if (!/^\S+@\S+\.\S+$/.test(trimmedEmail)) {
+      toast.error("Enter a valid email address.");
+      return;
+    }
+    setSaving(true);
+    const existing = getDummyAuthSession();
+    setDummyAuthSession({
+      email: trimmedEmail,
+      name: name.trim() || undefined,
+      signedInAt: existing?.signedInAt ?? new Date().toISOString(),
+    });
+    toast.success("Profile saved");
+    setSaving(false);
+  };
+
+  const deleteAccount = () => {
+    // TODO: Gate behind email verification before permanent delete
+    clearDummyAuthSession();
+    toast.success("Account cleared");
+    router.push("/sign-in");
+  };
+
+  const confirmDisconnect = () => {
+    disconnect(undefined, {
+      onSuccess: () => {
+        setDisconnectOpen(false);
+        toast.success("Wallet disconnected");
+      },
+      onError: (err) => {
+        toast.error(err.message || "Could not disconnect wallet");
+      },
+    });
+  };
 
   return (
     <div className="mx-auto max-w-4xl space-y-8 p-6 md:p-11">
       <PageHeader
         eyebrow="Workspace"
         title="Settings"
-        description="Manage your account and workspace preferences."
+        description="Manage your profile, wallet connection, and ownership checks."
       />
-      <Tabs defaultValue="profile" className="space-y-8">
-        <TabsList className="h-auto flex-wrap">
-          {["profile", "wallets", "api", "notifications", "billing"].map(
-            (t) => (
-              <TabsTrigger key={t} value={t} className="capitalize">
-                {t === "api" ? "API keys" : t}
-              </TabsTrigger>
-            ),
-          )}
+
+      <Tabs value={tab} onValueChange={setTab} className="space-y-8">
+        <TabsList className="h-auto">
+          <TabsTrigger value="profile">Profile</TabsTrigger>
+          <TabsTrigger value="wallet">Wallet</TabsTrigger>
+          <TabsTrigger value="verify">Verify</TabsTrigger>
         </TabsList>
 
         <TabsContent value="profile" className="space-y-8">
-          {/* TODO: Persist profile to real user/workspace API */}
           <Panel
             title="Profile"
-            description="How you appear across ChainPilot."
+            description="How you appear across ChainPilot. Email verification for changes and account deletion will arrive in a later update."
             footer={
-              <Button className="shadow-button" onClick={save}>
-                Save changes
+              <Button
+                className="shadow-button"
+                onClick={saveProfile}
+                disabled={!hydrated || saving}
+              >
+                {saving ? "Saving…" : "Save changes"}
               </Button>
             }
           >
-            <div className="flex items-center gap-6">
+            <div className="flex items-center gap-5">
               <span className="grid size-14 place-items-center rounded-full bg-primary-soft text-lg font-semibold text-primary ring-1 ring-primary/15">
-                AR
+                {initials}
               </span>
-              <Button variant="outline" size="sm">
-                Change avatar
-              </Button>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-medium text-foreground">
+                  {name.trim() || "Your name"}
+                </p>
+                <p className="truncate text-xs text-muted-foreground">
+                  {email.trim() || "Add an email to secure your account"}
+                </p>
+              </div>
             </div>
+
             <div className="mt-6 grid gap-6 sm:grid-cols-2">
               <div className="space-y-2">
-                <Label htmlFor="fn">Full name</Label>
-                <Input id="fn" defaultValue="Aisha Rahman" />
+                <Label htmlFor="settings-name">Full name</Label>
+                <Input
+                  id="settings-name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Your name"
+                  disabled={!hydrated}
+                />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="em">Email</Label>
-                <Input id="em" type="email" defaultValue="aisha@lumenstudio.xyz" />
-              </div>
-              <div className="space-y-2 sm:col-span-2">
-                <Label htmlFor="ws">Workspace name</Label>
-                <Input id="ws" defaultValue="Lumen Studio" />
+                <Label htmlFor="settings-email">Email</Label>
+                <Input
+                  id="settings-email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@company.com"
+                  disabled={!hydrated}
+                />
               </div>
             </div>
           </Panel>
+
           <Panel
             title="Danger zone"
-            description="Irreversible actions for this workspace."
+            description="Irreversible actions for this account. Verification will be required before delete ships."
           >
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-sm text-muted-foreground">
-                Deleting your workspace doesn&apos;t remove deployed contracts
-                from the chain.
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                Deleting your account clears local sign-in data. Deployed
+                contracts stay on-chain.
               </p>
               <Button
                 variant="outline"
                 className="shrink-0 border-destructive/30 text-destructive hover:bg-destructive/5 hover:text-destructive"
-                onClick={() =>
-                  toast.message("TODO: Wire workspace delete API")
-                }
+                onClick={deleteAccount}
               >
-                Delete workspace
+                Delete account
               </Button>
             </div>
           </Panel>
         </TabsContent>
 
-        <TabsContent value="wallets">
+        <TabsContent value="wallet" className="space-y-8">
           <Panel
-            title="Connected wallets"
-            description="Wallets that can sign deployments."
-            footer={
-              <Button
-                variant="outline"
-                onClick={() =>
-                  toast.message("TODO: Multi-wallet linking is not wired yet")
-                }
-              >
-                <Plus /> Add wallet
-              </Button>
-            }
+            title="Connected wallet"
+            description="This wallet signs deployments and is used when you verify contract ownership. Switch networks from the top bar."
           >
-            <ul className="divide-y">
-              {isConnected && address && (
-                <li className="flex items-center gap-4 py-4 first:pt-0">
-                  <ChainIcon chain="avalanche" />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium text-foreground">
-                      Connected wallet
-                    </p>
-                    <p className="font-mono text-xs text-muted-foreground">
-                      {shortAddress(address)}
-                    </p>
-                    <p className="mt-0.5 break-all font-mono text-[10px] text-muted-foreground">
-                      {address}
-                    </p>
-                  </div>
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-primary-soft px-3 py-0.5 text-xs font-medium text-primary">
-                    <Check className="size-3" /> Live
-                  </span>
-                </li>
-              )}
-              {FAKE_WALLETS.map((w) => (
-                <li
-                  key={w.a}
-                  className="flex items-center gap-4 py-4 first:pt-0 last:pb-0"
-                >
-                  <ChainIcon chain={w.c} />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium text-foreground">{w.n}</p>
-                    <p className="font-mono text-xs text-muted-foreground">
-                      {w.a}
-                    </p>
-                  </div>
-                  {w.primary ? (
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-primary-soft px-3 py-0.5 text-xs font-medium text-primary">
-                      <Check className="size-3" /> Default
+            {isConnected && address ? (
+              <div className="flex flex-col gap-6">
+                <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="flex items-start gap-4">
+                    <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary-soft text-primary ring-1 ring-primary/15">
+                      <Wallet className="size-5" />
                     </span>
-                  ) : (
-                    <Button variant="ghost" size="sm">
-                      Make default
-                    </Button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </Panel>
-        </TabsContent>
-
-        <TabsContent value="api">
-          {/* TODO: Create / revoke API keys via backend */}
-          <Panel
-            title="API keys"
-            description="Use these to read deployments from your own backend."
-            footer={
-              <Button
-                className="shadow-button"
-                onClick={() => toast.success("New key created")}
-              >
-                <Plus /> Create key
-              </Button>
-            }
-          >
-            <ul className="space-y-4">
-              {[
-                { n: "Production", k: "cp_live_••••••••••••4f2a", used: "2 hours ago" },
-                { n: "Staging", k: "cp_test_••••••••••••a91c", used: "3 days ago" },
-              ].map((k) => (
-                <li
-                  key={k.n}
-                  className="flex items-center gap-4 rounded-2xl border bg-background p-4"
-                >
-                  <KeyRound className="size-4 shrink-0 text-muted-foreground" />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium text-foreground">{k.n}</p>
-                    <p className="truncate font-mono text-xs text-muted-foreground">
-                      {k.k} · last used {k.used}
-                    </p>
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="font-mono text-sm font-medium text-foreground">
+                          {shortAddress(address)}
+                        </p>
+                        <span className="inline-flex items-center gap-1 rounded-full bg-primary-soft px-2.5 py-0.5 text-[11px] font-medium text-primary">
+                          <Check className="size-3" /> Connected
+                        </span>
+                      </div>
+                      <p className="break-all font-mono text-xs text-muted-foreground">
+                        {address}
+                      </p>
+                      {chainLabel ? (
+                        <p className="pt-1 text-xs text-muted-foreground">
+                          Network · {chainLabel}
+                          <span className="text-muted-foreground/70">
+                            {" "}
+                            · ID {chainId}
+                          </span>
+                        </p>
+                      ) : null}
+                    </div>
                   </div>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label="Copy key"
-                    onClick={() => toast("Key copied")}
+
+                  <AlertDialog
+                    open={disconnectOpen}
+                    onOpenChange={setDisconnectOpen}
                   >
-                    <Copy />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label="Revoke key"
-                    className="text-destructive hover:text-destructive"
-                  >
-                    <Trash2 />
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          </Panel>
-        </TabsContent>
-
-        <TabsContent value="notifications">
-          {/* TODO: Persist notification prefs */}
-          <Panel
-            title="Notifications"
-            description="Choose what we email you about."
-            footer={
-              <Button className="shadow-button" onClick={save}>
-                Save preferences
-              </Button>
-            }
-          >
-            <div className="divide-y">
-              {(
-                [
-                  ["Deployment finished", "When a contract goes live or fails.", true],
-                  ["Contract paused", "When any signer pauses a contract.", true],
-                  ["Unusual activity", "Spikes in transactions or large transfers.", true],
-                  ["Product updates", "New chains, templates and features.", false],
-                ] as const
-              ).map(([t, d, on]) => (
-                <div
-                  key={t}
-                  className="flex items-center justify-between gap-6 py-5 first:pt-0 last:pb-0"
-                >
-                  <div>
-                    <p className="text-sm font-medium text-foreground">{t}</p>
-                    <p className="text-xs text-muted-foreground">{d}</p>
-                  </div>
-                  <Switch defaultChecked={on} aria-label={t} />
+                    <AlertDialogTrigger asChild>
+                      <Button
+                        variant="outline"
+                        className="shrink-0 border-destructive/30 text-destructive hover:bg-destructive/5 hover:text-destructive"
+                      >
+                        <Unplug className="size-3.5" />
+                        Disconnect
+                      </Button>
+                    </AlertDialogTrigger>
+                    <AlertDialogContent className="sm:rounded-2xl">
+                      <AlertDialogHeader>
+                        <AlertDialogTitle>
+                          Disconnect this wallet?
+                        </AlertDialogTitle>
+                        <AlertDialogDescription className="space-y-3 text-left">
+                          <span className="block">
+                            ChainPilot will stop using{" "}
+                            <span className="font-mono text-foreground">
+                              {shortAddress(address)}
+                            </span>{" "}
+                            for signing and ownership checks until you connect
+                            again.
+                          </span>
+                          <span className="block">
+                            This does not affect contracts already deployed on
+                            chain. You can reconnect any time from Settings or
+                            the top bar.
+                          </span>
+                        </AlertDialogDescription>
+                      </AlertDialogHeader>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel disabled={isDisconnecting}>
+                          Keep connected
+                        </AlertDialogCancel>
+                        <AlertDialogAction
+                          disabled={isDisconnecting}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            confirmDisconnect();
+                          }}
+                          className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                        >
+                          {isDisconnecting
+                            ? "Disconnecting…"
+                            : "Disconnect wallet"}
+                        </AlertDialogAction>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
                 </div>
-              ))}
-            </div>
-          </Panel>
-        </TabsContent>
 
-        <TabsContent value="billing">
-          {/* TODO: Connect Stripe / billing provider */}
-          <Panel title="Plan" description="You're on the Pro trial.">
-            <div className="grid gap-6 sm:grid-cols-3">
-              {(
-                [
-                  ["Mainnet deploys", "18 / 25", 72],
-                  ["AI messages", "412 / 2,000", 21],
-                  ["Team seats", "3 / 5", 60],
-                ] as const
-              ).map(([l, v, p]) => (
-                <div key={l} className="rounded-2xl border bg-background p-6">
-                  <p className="text-xs text-muted-foreground">{l}</p>
-                  <p className="mt-1 text-lg font-semibold tabular-nums text-foreground">
-                    {v}
-                  </p>
-                  <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-muted">
-                    <div
-                      className="h-full rounded-full bg-gradient-primary"
-                      style={{ width: `${p}%` }}
-                    />
-                  </div>
+                <div className="rounded-xl border bg-background/50 px-4 py-3 text-xs leading-relaxed text-muted-foreground">
+                  Disconnecting only ends this browser session with your wallet.
+                  Private keys never leave your wallet extension or device.
                 </div>
-              ))}
-            </div>
-            <div className="mt-6 flex flex-col gap-6 rounded-xl bg-ink p-7 text-ink-foreground sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <p className="font-semibold">Pro · $49/month</p>
-                <p className="text-sm text-ink-muted">
-                  Unlimited mainnet deploys, priority audits, 10 seats.
-                </p>
               </div>
-              <Button
-                className="bg-gradient-primary shadow-button"
-                onClick={() => toast.message("TODO: Billing checkout")}
-              >
-                Upgrade now
-              </Button>
+            ) : (
+              <div className="flex flex-col items-start gap-4 rounded-xl border border-dashed bg-background/50 px-5 py-6">
+                <div className="space-y-1.5">
+                  <p className="text-sm font-medium text-foreground">
+                    No wallet connected
+                  </p>
+                  <p className="max-w-md text-sm leading-relaxed text-muted-foreground">
+                    Connect a wallet to sign deployments and run ownership
+                    verification on the Verify tab.
+                  </p>
+                </div>
+                <ConnectButton
+                  showBalance={false}
+                  chainStatus="none"
+                  accountStatus="address"
+                />
+              </div>
+            )}
+          </Panel>
+        </TabsContent>
+
+        <TabsContent value="verify" className="space-y-8">
+          <Panel
+            title="What is ownership verification?"
+            description="A read-only check that confirms you control a deployed contract — before you treat it as yours in ChainPilot."
+          >
+            <div className="space-y-6">
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                After you deploy an Ownable contract (like SimpleVault), the
+                chain stores an{" "}
+                <code className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-xs">
+                  owner()
+                </code>{" "}
+                address. Verification reads that value on your current network
+                and compares it to the wallet you have connected. Nothing is
+                signed and no gas is spent.
+              </p>
+
+              <ul className="grid gap-4 sm:grid-cols-3">
+                {(
+                  [
+                    {
+                      icon: Eye,
+                      title: "Read-only",
+                      body: "We only call owner() — no transactions, no approvals.",
+                    },
+                    {
+                      icon: Link2,
+                      title: "Same network",
+                      body: "The contract must live on the network selected in the top bar.",
+                    },
+                    {
+                      icon: Lock,
+                      title: "Match your key",
+                      body: "A match means this wallet is the on-chain owner of that address.",
+                    },
+                  ] as const
+                ).map((item) => (
+                  <li
+                    key={item.title}
+                    className="rounded-xl border bg-background/60 p-4"
+                  >
+                    <span className="grid size-9 place-items-center rounded-lg bg-primary-soft text-primary ring-1 ring-primary/15">
+                      <item.icon className="size-4" />
+                    </span>
+                    <p className="mt-3 text-sm font-medium text-foreground">
+                      {item.title}
+                    </p>
+                    <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                      {item.body}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+
+              {!isConnected ? (
+                <div className="flex flex-col gap-3 rounded-xl border border-dashed bg-background/50 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-sm text-muted-foreground">
+                    Connect a wallet first so we can compare{" "}
+                    <code className="font-mono text-xs">owner()</code> to your
+                    address.
+                  </p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="shrink-0"
+                    onClick={() => setTab("wallet")}
+                  >
+                    <Wallet className="size-3.5" />
+                    Go to Wallet
+                  </Button>
+                </div>
+              ) : null}
             </div>
+          </Panel>
+
+          <Panel
+            title="Check a contract"
+            description="Paste a deployed contract address on your current network."
+          >
+            <div className="mb-5 flex items-center gap-2 text-xs text-muted-foreground">
+              <ShieldCheck className="size-3.5 text-primary" />
+              {isConnected && address ? (
+                <span>
+                  Comparing against{" "}
+                  <span className="font-mono text-foreground">
+                    {shortAddress(address)}
+                  </span>
+                  {chainLabel ? ` on ${chainLabel}` : null}
+                </span>
+              ) : (
+                <span>Waiting for a connected wallet</span>
+              )}
+            </div>
+            <OwnerChecker />
           </Panel>
         </TabsContent>
       </Tabs>
     </div>
+  );
+}
+
+/**
+ * Settings — Profile, Wallet, and ownership Verify tabs.
+ * Profile persists via demo auth; email verification comes later.
+ */
+export default function SettingsPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="mx-auto max-w-4xl space-y-8 p-6 md:p-11">
+          <PageHeader
+            eyebrow="Workspace"
+            title="Settings"
+            description="Manage your profile, wallet connection, and ownership checks."
+          />
+          <div className="h-64 animate-pulse rounded-2xl border glass" />
+        </div>
+      }
+    >
+      <SettingsPageContent />
+    </Suspense>
   );
 }

@@ -138,6 +138,28 @@ export class ChatSessionStore {
   }
 
   /**
+   * Replace the session transcript (edit / retry). Does not append.
+   * Empty array clears history. Trims to the rolling window.
+   */
+  replaceMessages(
+    sessionId: string,
+    messages: Array<{ role: ChatMessage["role"]; content: string }>,
+  ): ChatSession {
+    const session = this.getOrCreate(sessionId);
+    const now = Date.now();
+    session.messages = messages
+      .map((m) => ({
+        role: m.role,
+        content: m.content.trim(),
+        createdAt: now,
+      }))
+      .filter((m) => m.content.length > 0);
+    session.updatedAt = now;
+    this.trimMessages(session);
+    return session;
+  }
+
+  /**
    * Persist the latest gate-passing contract for revision context.
    * Does not put the full source into the rolling message window.
    */

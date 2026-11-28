@@ -17,7 +17,7 @@ const PROMPT_RELATIVE_PATH = path.join("prompts", "contract-generator.md");
 let cachedTemplate: string | null = null;
 
 function loadTemplate(): string {
-  if (cachedTemplate) {
+  if (cachedTemplate && process.env.NODE_ENV !== "development") {
     return cachedTemplate;
   }
   const absolute = path.join(process.cwd(), PROMPT_RELATIVE_PATH);

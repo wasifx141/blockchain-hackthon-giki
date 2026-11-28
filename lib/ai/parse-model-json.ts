@@ -1,9 +1,11 @@
 /**
  * Parse model output into ModelChatJson.
  * Tolerates markdown-wrapped JSON once (common with small models).
+ * Simulation is soft-fail: invalid/missing payloads are omitted.
  */
 
 import type { ModelChatJson } from "@/lib/ai/types";
+import { normalizeSimulationModel } from "@/lib/simulation/parse";
 
 function stripJsonFences(raw: string): string {
   const trimmed = raw.trim();
@@ -99,11 +101,13 @@ export function normalizeModelChatJson(value: unknown): ModelChatJson {
   const contractName = asOptionalString(row.contractName);
   const chainId = asOptionalNumber(row.chainId);
   const summary = asOptionalString(row.summary);
+  const simulation = normalizeSimulationModel(row.simulation);
 
   if (contractSource) result.contractSource = contractSource;
   if (contractName) result.contractName = contractName;
   if (chainId !== undefined) result.chainId = chainId;
   if (summary) result.summary = summary;
+  if (simulation) result.simulation = simulation;
 
   return result;
 }

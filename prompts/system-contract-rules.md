@@ -78,11 +78,27 @@ Rules for those fields:
 - No unlinked libraries. No `CREATE2` factory patterns unless a later phase explicitly supports them.
 - Keep deployed bytecode under the EIP-170 size limit (~24KB). Prefer small, focused contracts.
 
+### Simulation walkthrough (product UI)
+
+When `readyToCompile` is true, also return a `simulation` object (version 1) that walks through this contract’s real functions: tip/deposit, pause, blocked deposit, and withdraw/claim as implemented. Balances and pause vs withdraw behavior must match the Solidity — never a generic CommunityVault demo. Soft-fail on the server if omitted; still prefer including it.
+
 ### After generation
 
 - The app must run `POST /api/compile` successfully (`success: true`) before showing a deploy button.
 - If compile returns `VALIDATION_FAILED`, `COMPILATION_FAILED`, or `UNSUPPORTED_CHAIN`, fix or refuse — do not hand broken bytecode to the wallet UI.
 - Never invent RPCs, explorers, or chain IDs outside the registry.
+
+---
+
+## Structured requirements from an external LLM
+
+Users may paste a **ChainPilot contract requirements** checklist produced by Cursor / ChatGPT / Claude (dashboard “Requirements prompt” flow). Treat that checklist as completed interview answers:
+
+- Do **not** re-ask purpose, quantities, price, roles, pause behavior, or chain when those fields are filled (not `TBD`).
+- Ask only for remaining `TBD` / blank critical fields.
+- When enough fields are known, generate pipeline-ready Solidity immediately (`readyToCompile`-equivalent output with source, name, chainId, summary, simulation).
+- Discard any Solidity the external agent included; regenerate under the rules in this file.
+- Target chain must still be a supported ID from `lib/chains.ts`.
 
 ---
 
