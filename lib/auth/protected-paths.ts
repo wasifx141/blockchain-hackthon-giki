@@ -23,6 +23,7 @@ const PROTECTED_API_PREFIXES = [
   "/api/compile",
   "/api/convert",
   "/api/check-chain",
+  "/api/verify",
 ] as const;
 
 const AUTH_PAGE_PREFIXES = ["/sign-in", "/sign-up", "/recover"] as const;

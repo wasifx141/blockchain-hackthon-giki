@@ -62,7 +62,9 @@ Edit both env files:
 | `NEXT_PUBLIC_AVALANCHE_RPC_URL` | Frontend | Defaults to public C-Chain RPC |
 | `PRIVATE_KEY` | Foundry only | `0x…` hex. **Never** use `NEXT_PUBLIC_` |
 | `FUJI_RPC_URL` | Foundry | Same public RPC is fine for Fuji deploys |
-| `SNOWTRACE_API_KEY` | Verify | Placeholder `verify` often works on Fuji |
+| `SNOWTRACE_API_KEY` | Verify / `POST /api/verify` | Avalanche Fuji + C-Chain (Routescan → Snowtrace). [routescan.io](https://routescan.io) |
+| `ETHERSCAN_API_KEY` | Verify / `POST /api/verify` | Ethereum Sepolia. [etherscan.io/apis](https://etherscan.io/apis) |
+| `BASESCAN_API_KEY` | Verify / `POST /api/verify` | Base Sepolia. [basescan.org/apis](https://basescan.org/apis) |
 | `DATABASE_URL` | Next.js API | Neon **pooled** connection string (runtime) |
 | `DATABASE_URL_UNPOOLED` | Prisma CLI | Neon **direct** URL for `db push` / migrate |
 | `RESEND_API_KEY` | Auth email | From [resend.com](https://resend.com/api-keys) |
@@ -349,13 +351,15 @@ forge script script/DeploySimpleVault.s.sol:DeploySimpleVault \
   --verify \
   --chain 43113 \
   --verifier etherscan \
-  --verifier-url https://api-testnet.snowtrace.io/api \
-  --etherscan-api-key "${SNOWTRACE_API_KEY:-verify}"
+  --verifier-url https://api.routescan.io/v2/network/testnet/evm/43113/etherscan/api \
+  --etherscan-api-key "$SNOWTRACE_API_KEY"
 ```
 
 Copy the logged **SimpleVault deployed at:** address.
 
 Explorer: [https://testnet.snowtrace.io](https://testnet.snowtrace.io)
+
+In the app, open the deployment and click **Verify on Explorer** (uses `POST /api/verify` with the same key).
 
 ### Confirm `owner()` via cast
 

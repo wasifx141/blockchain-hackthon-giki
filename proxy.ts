@@ -71,5 +71,6 @@ export const config = {
     "/api/convert",
     "/api/convert/:path*",
     "/api/check-chain",
+    "/api/verify",
   ],
 };

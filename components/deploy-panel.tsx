@@ -745,6 +745,9 @@ export function DeployPanel() {
         bytecode: artifacts.bytecode,
         // Persist exact editor source for deterministic cross-chain conversion.
         ...(source.trim() ? { source } : {}),
+        // Needed for one-click explorer source verification.
+        compiler: artifacts.compiler,
+        constructorArgs,
         ...(draft?.summary?.trim()
           ? { summary: draft.summary.trim() }
           : {}),
@@ -807,7 +810,9 @@ export function DeployPanel() {
     address,
     publicClient,
     source,
+    constructorArgs,
     draft?.summary,
+    draft?.simulation,
     draft?.originalDeploymentId,
     resetDeploy,
   ]);

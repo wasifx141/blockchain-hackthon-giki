@@ -16,6 +16,7 @@
     "test:mcp": "node mcp/scripts/smoke.mjs",
     "test:mcp-browser": "npx --yes tsx scripts/verify-mcp-browser.ts",
     "test:mcp-verify": "npm run test:mcp-catalog && npm run test:mcp-history && npm run test:prep-draft && npm run test:mcp && npm run test:mcp-browser",
+    "test:verify-fuji": "npx tsx scripts/smoke-verify-fuji.ts",
     "mcp": "node mcp/bin/avacore-mcp.mjs",
     "mcp:http": "node mcp/bin/avacore-mcp.mjs --http",
     "mcp:config": "node mcp/bin/print-config.mjs",

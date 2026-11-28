@@ -118,24 +118,23 @@ export async function requestVerificationCode(input: {
   const code = generateOtpCode();
   const expiresAt = new Date(Date.now() + AUTH_CODE_TTL_MS);
 
-  await db.$transaction([
-    db.emailVerification.updateMany({
-      where: {
-        email,
-        purpose: toPrismaPurpose(input.purpose),
-        consumedAt: null,
-      },
-      data: { consumedAt: new Date() },
-    }),
-    db.emailVerification.create({
-      data: {
-        email,
-        purpose: toPrismaPurpose(input.purpose),
-        codeHash: hashSecret(code),
-        expiresAt,
-      },
-    }),
-  ]);
+  // Neon HTTP adapter does not support $transaction — sequential writes.
+  await db.emailVerification.updateMany({
+    where: {
+      email,
+      purpose: toPrismaPurpose(input.purpose),
+      consumedAt: null,
+    },
+    data: { consumedAt: new Date() },
+  });
+  await db.emailVerification.create({
+    data: {
+      email,
+      purpose: toPrismaPurpose(input.purpose),
+      codeHash: hashSecret(code),
+      expiresAt,
+    },
+  });
 
   await sendVerificationEmail({
     email,

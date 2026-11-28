@@ -57,6 +57,30 @@ function readPrivateKey(): Hex | null {
   return hex;
 }
 
+function privateKeyError(): { code: string; message: string } {
+  const raw = process.env.PRIVATE_KEY?.trim();
+  if (!raw) {
+    return {
+      code: "MISSING_PRIVATE_KEY",
+      message:
+        "PRIVATE_KEY is not set in the AvaCore server env. Add a 0x-prefixed 64-byte hex key to .env.local for Cursor confirm-and-deploy (testnets only recommended).",
+    };
+  }
+  const hexLen = raw.replace(/^0x/i, "").length;
+  if (hexLen === 40) {
+    return {
+      code: "INVALID_PRIVATE_KEY",
+      message:
+        "PRIVATE_KEY looks like a wallet address (40 hex chars), not a private key (64 hex chars). Paste the 0x-prefixed private key in .env.local.",
+    };
+  }
+  return {
+    code: "INVALID_PRIVATE_KEY",
+    message:
+      "PRIVATE_KEY must be a 0x-prefixed 64-byte hex string (66 characters including 0x).",
+  };
+}
+
 function resolveChain(chainId: number): Chain | null {
   const entry = getSupportedChain(chainId);
   if (!entry) return null;
@@ -86,12 +110,8 @@ export async function deployWithServerKey(
 ): Promise<ServerDeployResult> {
   const privateKey = readPrivateKey();
   if (!privateKey) {
-    return {
-      ok: false,
-      code: "MISSING_PRIVATE_KEY",
-      message:
-        "PRIVATE_KEY is not set in the AvaCore server env. Add a 0x-prefixed key to .env.local for Cursor confirm-and-deploy (testnets only recommended).",
-    };
+    const err = privateKeyError();
+    return { ok: false, code: err.code, message: err.message };
   }
 
   const chain = resolveChain(input.chainId);

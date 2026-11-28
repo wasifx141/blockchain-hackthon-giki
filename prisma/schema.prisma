@@ -15,6 +15,14 @@ enum DeploymentStatus {
   archived
 }
 
+/// Block-explorer source verification lifecycle (Snowtrace / Etherscan / Basescan).
+enum ExplorerVerificationStatus {
+  unverified
+  pending
+  verified
+  failed
+}
+
 enum ChatMessageRole {
   user
   assistant
@@ -106,6 +114,10 @@ model Deployment {
   summary              String?
   /// AI-generated animated walkthrough model (SimulationModel JSON).
   simulation           Json?
+  /// Compiler settings used at compile time (CompilerSettings JSON). Null on legacy rows.
+  compiler             Json?
+  /// Constructor arg strings used at deploy (JSON string[]). Null on legacy / no-arg rows.
+  constructorArgs      Json?            @map("constructor_args")
   /// Prior deployment this was converted from (same logic, other chain).
   originalDeploymentId String?          @map("original_deployment_id") @db.Uuid
   status               DeploymentStatus @default(active)
@@ -117,6 +129,15 @@ model Deployment {
   feeWei               String?          @map("fee_wei")
   /// Highest block successfully indexed for on-chain events (decimal bigint string).
   lastIndexedBlock     String?          @map("last_indexed_block")
+  /// True once explorer source verification succeeded (idempotent short-circuit).
+  verified             Boolean          @default(false)
+  verificationStatus   ExplorerVerificationStatus @default(unverified) @map("verification_status")
+  /// Explorer submission GUID while pending / for status polls.
+  verificationGuid     String?          @map("verification_guid")
+  /// Last explorer error message (plain language). Cleared on success.
+  verificationError    String?          @map("verification_error")
+  /// When verification last reached a terminal or pending state.
+  verifiedAt           DateTime?        @map("verified_at") @db.Timestamptz(6)
   deployedAt           DateTime         @map("deployed_at") @db.Timestamptz(6)
   archivedAt           DateTime?        @map("archived_at") @db.Timestamptz(6)
   createdAt            DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)

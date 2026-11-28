@@ -3,7 +3,7 @@
  * Client-safe — do not import Prisma here.
  */
 
-import type { Abi } from "@/lib/pipeline/types";
+import type { Abi, CompilerSettings } from "@/lib/pipeline/types";
 import type { SimulationModel } from "@/lib/simulation/types";
 
 export const DEPLOYMENT_STATUSES = [
@@ -13,6 +13,16 @@ export const DEPLOYMENT_STATUSES = [
 ] as const;
 
 export type DeploymentStatus = (typeof DEPLOYMENT_STATUSES)[number];
+
+export const EXPLORER_VERIFICATION_STATUSES = [
+  "unverified",
+  "pending",
+  "verified",
+  "failed",
+] as const;
+
+export type ExplorerVerificationStatus =
+  (typeof EXPLORER_VERIFICATION_STATUSES)[number];
 
 export type DeploymentRecord = {
   id: string;
@@ -31,6 +41,13 @@ export type DeploymentRecord = {
   summary?: string;
   /** AI walkthrough model; absent on legacy rows or failed generation. */
   simulation?: SimulationModel;
+  /** Compiler settings from compile time; absent on legacy rows. */
+  compiler?: CompilerSettings;
+  /**
+   * Constructor arg strings used at wallet deploy.
+   * Absent on legacy / no-arg contracts.
+   */
+  constructorArgs?: string[];
   /** Owner wallet that deployed / verified. */
   ownerAddress: string;
   status: DeploymentStatus;
@@ -42,6 +59,16 @@ export type DeploymentRecord = {
   effectiveGasPrice?: string;
   /** gasUsed * effectiveGasPrice (wei) as decimal bigint string. */
   feeWei?: string;
+  /** Explorer source verification succeeded. */
+  verified: boolean;
+  /** Explorer verification lifecycle. */
+  verificationStatus: ExplorerVerificationStatus;
+  /** Explorer submission GUID while pending. */
+  verificationGuid?: string;
+  /** Last explorer error (plain language). */
+  verificationError?: string;
+  /** Epoch ms when verification last updated. */
+  verifiedAt?: number;
   /** Epoch ms of on-chain deploy time. */
   timestamp: number;
   archivedAt?: number;
@@ -57,6 +84,15 @@ export function isDeploymentStatus(value: unknown): value is DeploymentStatus {
   return (
     typeof value === "string" &&
     (DEPLOYMENT_STATUSES as readonly string[]).includes(value)
+  );
+}
+
+export function isExplorerVerificationStatus(
+  value: unknown,
+): value is ExplorerVerificationStatus {
+  return (
+    typeof value === "string" &&
+    (EXPLORER_VERIFICATION_STATUSES as readonly string[]).includes(value)
   );
 }
 

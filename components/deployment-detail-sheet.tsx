@@ -23,6 +23,7 @@ import {
 } from "@/components/deployment-action-dialogs";
 import { DeployToOtherChain } from "@/components/deploy-to-other-chain";
 import { IntegrationPackPanel } from "@/components/integration-pack-panel";
+import { VerifyOnExplorerButton } from "@/components/verify-on-explorer-button";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -75,7 +76,7 @@ export function DeploymentDetailSheet({
 }
 
 function DeploymentDetailBody({
-  record,
+  record: initialRecord,
   walletAddress,
   onChanged,
   initialAction,
@@ -89,6 +90,7 @@ function DeploymentDetailBody({
 }) {
   const { copy, isCopied } = useCopiedState();
   const [showPack, setShowPack] = useState(false);
+  const [record, setRecord] = useState(initialRecord);
   const actions = useDeploymentActions({
     record,
     walletAddress,
@@ -301,6 +303,15 @@ function DeploymentDetailBody({
             </Button>
           ) : null}
         </div>
+
+        <VerifyOnExplorerButton
+          record={record}
+          size="sm"
+          onUpdated={(next) => {
+            setRecord(next);
+            onChanged();
+          }}
+        />
 
         {actions.writeHash ? (
           <p className="break-all font-mono text-[11px] text-muted-foreground">

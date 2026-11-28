@@ -4,6 +4,7 @@
  * Shown only after receipt success + getCode + owner() verification.
  * Immediately surfaces the integration pack so vibe-coders can wire the contract.
  */
+import { useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import {
@@ -16,6 +17,7 @@ import {
 } from "lucide-react";
 
 import { IntegrationPackPanel } from "@/components/integration-pack-panel";
+import { VerifyOnExplorerButton } from "@/components/verify-on-explorer-button";
 import type { DeploymentRecord } from "@/lib/deployments/types";
 import { useCopiedState } from "@/lib/client/use-copied-state";
 import { getSupportedChain } from "@/lib/chains";
@@ -28,10 +30,11 @@ type DeploySuccessCardProps = {
 };
 
 export function DeploySuccessCard({
-  record,
+  record: initialRecord,
   ownerAddress,
   statusNote,
 }: DeploySuccessCardProps) {
+  const [record, setRecord] = useState(initialRecord);
   const chain = getSupportedChain(record.chainId);
   const explorerAddress = chain
     ? `${chain.explorer.url}/address/${record.address}`
@@ -161,6 +164,12 @@ export function DeploySuccessCard({
               Verify owner()
             </Link>
           </div>
+
+          <VerifyOnExplorerButton
+            record={record}
+            variant="button"
+            onUpdated={setRecord}
+          />
         </div>
       </div>
 

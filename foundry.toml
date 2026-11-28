@@ -16,7 +16,9 @@ fs_permissions = [{ access = "read", path = "./" }]
 fuji = "${FUJI_RPC_URL}"
 
 [etherscan]
-# Snowtrace Fuji (Etherscan-compatible API). Placeholder key often works for verify.
-fuji = { key = "${SNOWTRACE_API_KEY}", url = "https://api-testnet.snowtrace.io/api", chain = 43113 }
+# Snowtrace Fuji via Routescan (Etherscan-compatible). UI: https://testnet.snowtrace.io
+fuji = { key = "${SNOWTRACE_API_KEY}", url = "https://api.routescan.io/v2/network/testnet/evm/43113/etherscan/api", chain = 43113 }
+# Avalanche C-Chain mainnet (optional)
+avalanche = { key = "${SNOWTRACE_API_KEY}", url = "https://api.routescan.io/v2/network/mainnet/evm/43114/etherscan/api", chain = 43114 }
 
 # See https://book.getfoundry.sh/reference/config/overview

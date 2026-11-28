@@ -16,7 +16,8 @@ Copy [`.env.example`](../.env.example) → `.env` and fill in:
 ```bash
 PRIVATE_KEY=0xyour_deployer_private_key
 FUJI_RPC_URL=https://api.avax-test.network/ext/bc/C/rpc
-SNOWTRACE_API_KEY=verify
+# Routescan key for Snowtrace Fuji one-click / forge verify
+SNOWTRACE_API_KEY=
 ```
 
 Fund that address with Fuji AVAX (faucet) before broadcasting.
@@ -39,8 +40,8 @@ forge script script/DeploySimpleVault.s.sol:DeploySimpleVault \
   --verify \
   --chain 43113 \
   --verifier etherscan \
-  --verifier-url https://api-testnet.snowtrace.io/api \
-  --etherscan-api-key "${SNOWTRACE_API_KEY:-verify}"
+  --verifier-url https://api.routescan.io/v2/network/testnet/evm/43113/etherscan/api \
+  --etherscan-api-key "$SNOWTRACE_API_KEY"
 ```
 
 Copy the logged `SimpleVault deployed at:` address (also under `broadcast/`).
@@ -51,10 +52,12 @@ If automatic verify fails, open [Snowtrace Fuji verify](https://testnet.snowtrac
 forge verify-contract <DEPLOYED_ADDRESS> contracts/SimpleVault.sol:SimpleVault \
   --chain-id 43113 \
   --verifier etherscan \
-  --verifier-url https://api-testnet.snowtrace.io/api \
-  --etherscan-api-key "${SNOWTRACE_API_KEY:-verify}" \
+  --verifier-url https://api.routescan.io/v2/network/testnet/evm/43113/etherscan/api \
+  --etherscan-api-key "$SNOWTRACE_API_KEY" \
   --watch
 ```
+
+App path: after a wallet deploy, use **Verify on Explorer** on the success card or deployment detail (`POST /api/verify`).
 
 ## Confirm `owner()` is your wallet
 

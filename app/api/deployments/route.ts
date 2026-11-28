@@ -18,7 +18,7 @@ import {
   DeploymentsApiError,
   toDeploymentsErrorResponse,
 } from "@/lib/db/errors";
-import type { Abi } from "@/lib/pipeline/types";
+import type { Abi, CompilerSettings } from "@/lib/pipeline/types";
 import { normalizeSimulationModel } from "@/lib/simulation/parse";
 
 function parseIncludeArchived(raw: string | null): boolean {
@@ -62,12 +62,77 @@ type PostBody = {
   source?: unknown;
   summary?: unknown;
   simulation?: unknown;
+  compiler?: unknown;
+  constructorArgs?: unknown;
   originalDeploymentId?: unknown;
   gasUsed?: unknown;
   effectiveGasPrice?: unknown;
   feeWei?: unknown;
   deployedAt?: unknown;
 };
+
+function parseOptionalCompiler(
+  value: unknown,
+): CompilerSettings | undefined {
+  if (value === undefined || value === null) {
+    return undefined;
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new DeploymentsApiError(
+      "INVALID_BODY",
+      'Field "compiler" must be an object.',
+      400,
+      { field: "compiler" },
+    );
+  }
+  const row = value as Record<string, unknown>;
+  const optimizer = row.optimizer;
+  if (
+    typeof row.version !== "string" ||
+    typeof row.evmVersion !== "string" ||
+    !optimizer ||
+    typeof optimizer !== "object" ||
+    Array.isArray(optimizer)
+  ) {
+    throw new DeploymentsApiError(
+      "INVALID_BODY",
+      'Field "compiler" must include version, evmVersion, and optimizer.',
+      400,
+      { field: "compiler" },
+    );
+  }
+  const opt = optimizer as Record<string, unknown>;
+  if (typeof opt.enabled !== "boolean" || typeof opt.runs !== "number") {
+    throw new DeploymentsApiError(
+      "INVALID_BODY",
+      'Field "compiler.optimizer" must include enabled (boolean) and runs (number).',
+      400,
+      { field: "compiler" },
+    );
+  }
+  return {
+    version: row.version,
+    evmVersion: row.evmVersion,
+    optimizer: { enabled: opt.enabled, runs: opt.runs },
+  };
+}
+
+function parseOptionalConstructorArgs(
+  value: unknown,
+): string[] | undefined {
+  if (value === undefined || value === null) {
+    return undefined;
+  }
+  if (!Array.isArray(value) || !value.every((item) => typeof item === "string")) {
+    throw new DeploymentsApiError(
+      "INVALID_BODY",
+      'Field "constructorArgs" must be an array of strings.',
+      400,
+      { field: "constructorArgs" },
+    );
+  }
+  return value as string[];
+}
 
 export async function POST(request: Request) {
   try {
@@ -133,6 +198,8 @@ export async function POST(request: Request) {
     }
 
     const simulation = normalizeSimulationModel(body.simulation);
+    const compiler = parseOptionalCompiler(body.compiler);
+    const constructorArgs = parseOptionalConstructorArgs(body.constructorArgs);
 
     const record = await createDeployment({
       userId: user.id,
@@ -148,6 +215,8 @@ export async function POST(request: Request) {
       ...(typeof body.source === "string" ? { source: body.source } : {}),
       ...(typeof body.summary === "string" ? { summary: body.summary } : {}),
       ...(simulation ? { simulation } : {}),
+      ...(compiler ? { compiler } : {}),
+      ...(constructorArgs ? { constructorArgs } : {}),
       ...(typeof body.originalDeploymentId === "string"
         ? { originalDeploymentId: body.originalDeploymentId }
         : {}),

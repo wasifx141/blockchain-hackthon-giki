@@ -2,9 +2,10 @@
  * Client helpers for /api/deployments (Phase 7).
  */
 
-import type { Abi } from "@/lib/pipeline/types";
+import type { Abi, CompilerSettings } from "@/lib/pipeline/types";
 import {
   isDeploymentStatus,
+  isExplorerVerificationStatus,
   type DeploymentRecord,
 } from "@/lib/deployments/types";
 import type { SimulationModel } from "@/lib/simulation/types";
@@ -39,6 +40,10 @@ export type CreateDeploymentRequest = {
   source?: string;
   summary?: string;
   simulation?: SimulationModel;
+  /** Compiler settings from compile time (needed for explorer verify). */
+  compiler?: CompilerSettings;
+  /** Constructor arg strings used at wallet deploy. */
+  constructorArgs?: string[];
   originalDeploymentId?: string;
   /** Receipt gasUsed as decimal bigint string. */
   gasUsed?: string;
@@ -91,6 +96,12 @@ export function parseDeploymentRecord(
     return null;
   }
 
+  const verificationStatus = isExplorerVerificationStatus(
+    value.verificationStatus,
+  )
+    ? value.verificationStatus
+    : "unverified";
+
   const record: DeploymentRecord = {
     id: value.id,
     address: value.address,
@@ -100,6 +111,8 @@ export function parseDeploymentRecord(
     abi: value.abi,
     ownerAddress: value.ownerAddress,
     status: value.status,
+    verified: value.verified === true,
+    verificationStatus,
     timestamp: value.timestamp,
     createdAt: value.createdAt,
     updatedAt: value.updatedAt,
@@ -117,6 +130,16 @@ export function parseDeploymentRecord(
   const simulation = normalizeSimulationModel(value.simulation);
   if (simulation) {
     record.simulation = simulation;
+  }
+  const compiler = parseCompilerSettings(value.compiler);
+  if (compiler) {
+    record.compiler = compiler;
+  }
+  if (
+    Array.isArray(value.constructorArgs) &&
+    value.constructorArgs.every((item) => typeof item === "string")
+  ) {
+    record.constructorArgs = value.constructorArgs as string[];
   }
   if (
     typeof value.originalDeploymentId === "string" &&
@@ -136,11 +159,41 @@ export function parseDeploymentRecord(
   if (typeof value.feeWei === "string" && value.feeWei) {
     record.feeWei = value.feeWei;
   }
+  if (typeof value.verificationGuid === "string" && value.verificationGuid) {
+    record.verificationGuid = value.verificationGuid;
+  }
+  if (typeof value.verificationError === "string" && value.verificationError) {
+    record.verificationError = value.verificationError;
+  }
+  if (typeof value.verifiedAt === "number") {
+    record.verifiedAt = value.verifiedAt;
+  }
   if (typeof value.archivedAt === "number") {
     record.archivedAt = value.archivedAt;
   }
 
   return record;
+}
+
+function parseCompilerSettings(value: unknown): CompilerSettings | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const optimizer = value.optimizer;
+  if (
+    typeof value.version !== "string" ||
+    typeof value.evmVersion !== "string" ||
+    !isRecord(optimizer) ||
+    typeof optimizer.enabled !== "boolean" ||
+    typeof optimizer.runs !== "number"
+  ) {
+    return undefined;
+  }
+  return {
+    version: value.version,
+    evmVersion: value.evmVersion,
+    optimizer: { enabled: optimizer.enabled, runs: optimizer.runs },
+  };
 }
 
 function parseErrorBody(data: unknown): DeploymentsApiErrorBody {

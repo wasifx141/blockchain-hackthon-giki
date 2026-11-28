@@ -5,12 +5,16 @@
 import { getDb } from "@/lib/db";
 import {
   DeploymentStatus,
+  ExplorerVerificationStatus,
   type Deployment,
   type Prisma,
 } from "@/lib/generated/prisma";
 import { mapDeploymentRow } from "@/lib/db/map-deployment";
-import type { DeploymentRecord } from "@/lib/deployments/types";
-import type { Abi } from "@/lib/pipeline/types";
+import type {
+  DeploymentRecord,
+  ExplorerVerificationStatus as AppVerificationStatus,
+} from "@/lib/deployments/types";
+import type { Abi, CompilerSettings } from "@/lib/pipeline/types";
 import { DeploymentsApiError } from "@/lib/db/errors";
 import type { SimulationModel } from "@/lib/simulation/types";
 import { normalizeSimulationModel } from "@/lib/simulation/parse";
@@ -65,6 +69,10 @@ export type CreateDeploymentInput = {
   summary?: string;
   /** AI walkthrough model (validated before write). */
   simulation?: SimulationModel;
+  /** Compiler settings from compile time (needed for explorer verify). */
+  compiler?: CompilerSettings;
+  /** Constructor arg strings used at wallet deploy. */
+  constructorArgs?: string[];
   /** Prior deployment id when this deploy is a cross-chain conversion. */
   originalDeploymentId?: string;
   /** Receipt gasUsed as decimal bigint string. */
@@ -203,6 +211,11 @@ export async function createDeployment(
     "effectiveGasPrice",
   );
   const feeWei = normalizeOptionalDecimalBigInt(input.feeWei, "feeWei");
+  const compiler = normalizeOptionalCompiler(input.compiler);
+  const constructorArgs = normalizeOptionalConstructorArgs(
+    input.constructorArgs,
+  );
+  const simulation = normalizeSimulationModel(input.simulation);
 
   const data: Prisma.DeploymentUncheckedCreateInput = {
     userId,
@@ -225,9 +238,14 @@ export async function createDeployment(
   if (typeof input.summary === "string" && input.summary.trim()) {
     data.summary = input.summary.trim();
   }
-  const simulation = normalizeSimulationModel(input.simulation);
   if (simulation) {
     data.simulation = simulation as Prisma.InputJsonValue;
+  }
+  if (compiler) {
+    data.compiler = compiler as Prisma.InputJsonValue;
+  }
+  if (constructorArgs) {
+    data.constructorArgs = constructorArgs as Prisma.InputJsonValue;
   }
   if (originalDeploymentId) {
     data.originalDeploymentId = originalDeploymentId;
@@ -280,7 +298,7 @@ export async function createDeployment(
       existing.txHash === txHash ||
       existing.walletAddress === walletAddress
     ) {
-      // Backfill source / lineage / simulation / gas on older rows when re-saving.
+      // Backfill source / lineage / simulation / gas / verify meta on older rows.
       const patch: Prisma.DeploymentUpdateInput = {};
       if (source && !existing.source?.trim()) {
         patch.source = source;
@@ -290,6 +308,12 @@ export async function createDeployment(
       }
       if (simulation && !normalizeSimulationModel(existing.simulation)) {
         patch.simulation = simulation as Prisma.InputJsonValue;
+      }
+      if (compiler && existing.compiler == null) {
+        patch.compiler = compiler as Prisma.InputJsonValue;
+      }
+      if (constructorArgs && existing.constructorArgs == null) {
+        patch.constructorArgs = constructorArgs as Prisma.InputJsonValue;
       }
       if (gasUsed && !existing.gasUsed) {
         patch.gasUsed = gasUsed;
@@ -316,6 +340,56 @@ export async function createDeployment(
       409,
     );
   }
+}
+
+function normalizeOptionalCompiler(
+  value: CompilerSettings | undefined,
+): CompilerSettings | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (
+    typeof value.version !== "string" ||
+    !value.version.trim() ||
+    typeof value.evmVersion !== "string" ||
+    !value.evmVersion.trim() ||
+    !value.optimizer ||
+    typeof value.optimizer.enabled !== "boolean" ||
+    typeof value.optimizer.runs !== "number" ||
+    !Number.isFinite(value.optimizer.runs)
+  ) {
+    throw new DeploymentsApiError(
+      "INVALID_BODY",
+      'Field "compiler" must include version, evmVersion, and optimizer { enabled, runs }.',
+      400,
+      { field: "compiler" },
+    );
+  }
+  return {
+    version: value.version.trim(),
+    evmVersion: value.evmVersion.trim(),
+    optimizer: {
+      enabled: value.optimizer.enabled,
+      runs: Math.trunc(value.optimizer.runs),
+    },
+  };
+}
+
+function normalizeOptionalConstructorArgs(
+  value: string[] | undefined,
+): string[] | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (!Array.isArray(value) || !value.every((item) => typeof item === "string")) {
+    throw new DeploymentsApiError(
+      "INVALID_BODY",
+      'Field "constructorArgs" must be an array of strings.',
+      400,
+      { field: "constructorArgs" },
+    );
+  }
+  return value;
 }
 
 function normalizeOptionalUuid(
@@ -517,4 +591,70 @@ export async function deleteDeployment(
   const db = getDb();
   await db.deployment.delete({ where: { id } });
   return { id };
+}
+
+const PRISMA_VERIFICATION_STATUS: Record<
+  AppVerificationStatus,
+  ExplorerVerificationStatus
+> = {
+  unverified: ExplorerVerificationStatus.unverified,
+  pending: ExplorerVerificationStatus.pending,
+  verified: ExplorerVerificationStatus.verified,
+  failed: ExplorerVerificationStatus.failed,
+};
+
+export type UpdateDeploymentVerificationInput = {
+  userId: string;
+  status: AppVerificationStatus;
+  verified?: boolean;
+  guid?: string | null;
+  error?: string | null;
+};
+
+/**
+ * Persist explorer verification progress / result for an owned deployment.
+ */
+export async function updateDeploymentVerification(
+  id: string,
+  input: UpdateDeploymentVerificationInput,
+): Promise<DeploymentRecord> {
+  const userId = assertUserId(input.userId);
+  const deploymentId = assertDeploymentId(id);
+  const existing = await getDeploymentById(deploymentId);
+  if (!existing || existing.userId !== userId) {
+    throw new DeploymentsApiError(
+      "NOT_FOUND",
+      "Deployment not found.",
+      404,
+    );
+  }
+
+  const data: Prisma.DeploymentUpdateInput = {
+    verificationStatus: PRISMA_VERIFICATION_STATUS[input.status],
+    verifiedAt: new Date(),
+  };
+
+  if (input.verified !== undefined) {
+    data.verified = input.verified;
+  } else if (input.status === "verified") {
+    data.verified = true;
+  } else if (input.status === "failed" || input.status === "unverified") {
+    data.verified = false;
+  }
+
+  if (input.guid !== undefined) {
+    data.verificationGuid = input.guid;
+  }
+  if (input.error !== undefined) {
+    data.verificationError = input.error;
+  } else if (input.status === "verified" || input.status === "pending") {
+    data.verificationError = null;
+  }
+
+  const db = getDb();
+  const row = await db.deployment.update({
+    where: { id: deploymentId },
+    data,
+  });
+  return rowToRecord(row);
 }
