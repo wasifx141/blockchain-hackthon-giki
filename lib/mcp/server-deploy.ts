@@ -90,7 +90,7 @@ export async function deployWithServerKey(
       ok: false,
       code: "MISSING_PRIVATE_KEY",
       message:
-        "PRIVATE_KEY is not set in the ChainPilot server env. Add a 0x-prefixed key to .env.local for Cursor confirm-and-deploy (testnets only recommended).",
+        "PRIVATE_KEY is not set in the AvaCore server env. Add a 0x-prefixed key to .env.local for Cursor confirm-and-deploy (testnets only recommended).",
     };
   }
 

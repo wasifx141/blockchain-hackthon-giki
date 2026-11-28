@@ -45,7 +45,7 @@ export function supportedChainChoices(): Array<{
 export function appUnreachable(url: string): McpEnvelope {
   return envelope({
     status: "failed",
-    userMessage: `ChainPilot isn’t reachable at ${url}. Start it with npm run dev, then try this again.`,
+    userMessage: `AvaCore isn’t reachable at ${url}. Start it with npm run dev, then try this again.`,
     nextStep: "Retry the same tool call after the app is up.",
   });
 }
@@ -63,7 +63,7 @@ export function keyCreationDisabled(): McpEnvelope {
   return envelope({
     status: "failed",
     userMessage:
-      "New API keys are turned off on this server. Ask the person running ChainPilot to set MCP_KEY_CREATION=enabled.",
+      "New API keys are turned off on this server. Ask the person running AvaCore to set MCP_KEY_CREATION=enabled.",
     nextStep: "Stop. Do not invent a key.",
   });
 }
@@ -73,14 +73,14 @@ export function keyCreated(prefix: string): McpEnvelope {
     status: "ok",
     userMessage: `Copy this API key now. You will not be able to see it again. It starts with ${prefix}.`,
     nextStep:
-      "Put the key in the Cursor MCP config as CHAINPILOT_API_KEY. Do not paste it into the chat.",
+      "Put the key in the Cursor MCP config as AVACORE_API_KEY. Do not paste it into the chat.",
   });
 }
 
 export function keyRevoked(): McpEnvelope {
   return envelope({
     status: "ok",
-    userMessage: "This API key is revoked. It can no longer call ChainPilot.",
+    userMessage: "This API key is revoked. It can no longer call AvaCore.",
     nextStep:
       "Generate a new key in Settings, on the MCP tab, and update the Cursor config.",
   });
@@ -114,7 +114,7 @@ export function unsupportedChain(sessionId?: string): McpEnvelope {
     status: "needs_input",
     sessionId,
     userMessage:
-      "ChainPilot can’t deploy there. Choose one: Avalanche Fuji (43113, testnet), Ethereum Sepolia (11155111, testnet), Base Sepolia (84532, testnet), or Avalanche C-Chain (43114, mainnet, real AVAX).",
+      "AvaCore can’t deploy there. Choose one: Avalanche Fuji (43113, testnet), Ethereum Sepolia (11155111, testnet), Base Sepolia (84532, testnet), or Avalanche C-Chain (43114, mainnet, real AVAX).",
     nextStep:
       "Ask them to pick one and call generate_contract with the same sessionId.",
     data: { supportedChains: supportedChainChoices() },
@@ -264,7 +264,7 @@ export function confirmDeployMissingKey(sessionId: string): McpEnvelope {
     status: "failed",
     sessionId,
     userMessage:
-      "Server deploy isn’t configured. Set PRIVATE_KEY in ChainPilot’s .env.local (0x-prefixed), restart the app, then try again. Or use prepare_deployment for a browser wallet link.",
+      "Server deploy isn’t configured. Set PRIVATE_KEY in AvaCore’s .env.local (0x-prefixed), restart the app, then try again. Or use prepare_deployment for a browser wallet link.",
     nextStep:
       "Tell the user to set PRIVATE_KEY for Cursor deploy, or call prepare_deployment for a wallet UI link.",
   });
@@ -284,7 +284,7 @@ export function unexpected(): McpEnvelope {
   return envelope({
     status: "failed",
     userMessage:
-      "Something went wrong on the ChainPilot server. Nothing was deployed. Try the same step again.",
+      "Something went wrong on the AvaCore server. Nothing was deployed. Try the same step again.",
     nextStep: "Retry once. If it fails again, stop and tell the user.",
   });
 }
@@ -310,7 +310,7 @@ export function databaseUnavailable(): McpEnvelope {
   return envelope({
     status: "failed",
     userMessage:
-      "ChainPilot can’t reach its database, so this draft wasn’t saved. Check DATABASE_URL and try again.",
+      "AvaCore can’t reach its database, so this draft wasn’t saved. Check DATABASE_URL and try again.",
     nextStep: "Retry the same step after the database is reachable.",
   });
 }

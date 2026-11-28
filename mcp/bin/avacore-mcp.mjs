@@ -42,7 +42,7 @@ loadEnvFile(join(mcpRoot, ".env"));
 const tsx = join(mcpRoot, "node_modules", "tsx", "dist", "cli.mjs");
 if (!existsSync(tsx)) {
   console.error(
-    "ChainPilot MCP dependencies are missing. From the repo, run: npm install --prefix mcp",
+    "AvaCore MCP dependencies are missing. From the repo, run: npm install --prefix mcp",
   );
   process.exit(1);
 }
@@ -56,7 +56,7 @@ const child = spawn(process.execPath, [tsx, entry], {
 });
 
 child.on("error", (error) => {
-  console.error(error instanceof Error ? error.message : "Failed to start ChainPilot MCP.");
+  console.error(error instanceof Error ? error.message : "Failed to start AvaCore MCP.");
   process.exit(1);
 });
 

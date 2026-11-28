@@ -5,7 +5,7 @@
  * contract into runChat, then persists the new snapshot and simulation.
  *
  * Body: { message: string, sessionId?: string, retryCompile?: boolean }
- * Header: Authorization: Bearer cp_...
+ * Header: Authorization: Bearer ac_...
  */
 
 import { runMcpRoute } from "@/lib/mcp/http";

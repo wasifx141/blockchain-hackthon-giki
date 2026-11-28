@@ -1,5 +1,5 @@
 /**
- * Envelope returned by every ChainPilot MCP route and tool.
+ * Envelope returned by every AvaCore MCP route and tool.
  * The host model should show userMessage and follow nextStep.
  */
 

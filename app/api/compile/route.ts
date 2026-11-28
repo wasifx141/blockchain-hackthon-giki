@@ -38,6 +38,8 @@
 
 import { NextResponse } from "next/server";
 
+import { AuthError, toAuthErrorResponse } from "@/lib/auth/errors";
+import { requireUserFromRequest } from "@/lib/auth/require-user";
 import {
   PipelineError,
   toCompileErrorResponse,
@@ -61,6 +63,13 @@ function invalidBody(message: string) {
 }
 
 export async function POST(request: Request) {
+  try {
+    await requireUserFromRequest(request);
+  } catch (error) {
+    if (error instanceof AuthError) return toAuthErrorResponse(error);
+    throw error;
+  }
+
   let body: CompileBody;
 
   try {

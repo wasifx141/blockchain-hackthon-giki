@@ -1,5 +1,6 @@
 /**
  * Server-only chat session / message CRUD (Prisma + Neon).
+ * Ownership is always the authenticated userId — never client-asserted.
  */
 
 import { getDb } from "@/lib/db";
@@ -29,6 +30,15 @@ function assertUuid(value: string, field: string): string {
     );
   }
   return trimmed.toLowerCase();
+}
+
+function assertUserId(userId: string): string {
+  return assertUuid(userId, "userId");
+}
+
+function optionalWallet(value: string | undefined | null): string | null {
+  if (!value || !value.trim()) return null;
+  return normalizeAddress(value, "walletAddress");
 }
 
 function truncate(text: string, max: number): string {
@@ -107,12 +117,12 @@ function mapSummary(row: {
 }
 
 export async function listChatSessions(input: {
-  walletAddress: string;
+  userId: string;
 }): Promise<ChatSessionSummary[]> {
-  const walletAddress = normalizeAddress(input.walletAddress, "walletAddress");
+  const userId = assertUserId(input.userId);
   const db = getDb();
   const rows = await db.chatSession.findMany({
-    where: { walletAddress },
+    where: { userId },
     orderBy: { updatedAt: "desc" },
     take: 100,
     select: {
@@ -128,14 +138,14 @@ export async function listChatSessions(input: {
 
 export async function getChatSession(input: {
   sessionId: string;
-  walletAddress: string;
+  userId: string;
 }): Promise<ChatSessionDetail> {
   const sessionId = assertUuid(input.sessionId, "sessionId");
-  const walletAddress = normalizeAddress(input.walletAddress, "walletAddress");
+  const userId = assertUserId(input.userId);
   const db = getDb();
 
-  const row = await db.chatSession.findUnique({
-    where: { id: sessionId },
+  const row = await db.chatSession.findFirst({
+    where: { id: sessionId, userId },
     include: {
       messages: { orderBy: { createdAt: "asc" } },
     },
@@ -143,13 +153,6 @@ export async function getChatSession(input: {
 
   if (!row) {
     throw new DeploymentsApiError("NOT_FOUND", "Chat session not found.", 404);
-  }
-  if (row.walletAddress !== walletAddress) {
-    throw new DeploymentsApiError(
-      "FORBIDDEN",
-      "This chat session belongs to another wallet.",
-      403,
-    );
   }
 
   const lastContract = parseLastContract(row.lastContract);
@@ -173,10 +176,12 @@ export async function getChatSession(input: {
 }
 
 export async function createChatSession(input: {
-  walletAddress: string;
+  userId: string;
+  walletAddress?: string | null;
   title?: string;
 }): Promise<ChatSessionSummary> {
-  const walletAddress = normalizeAddress(input.walletAddress, "walletAddress");
+  const userId = assertUserId(input.userId);
+  const walletAddress = optionalWallet(input.walletAddress);
   const title =
     typeof input.title === "string" && input.title.trim()
       ? truncate(input.title, 72)
@@ -185,6 +190,7 @@ export async function createChatSession(input: {
   const db = getDb();
   const row = await db.chatSession.create({
     data: {
+      userId,
       walletAddress,
       title,
     },
@@ -194,28 +200,18 @@ export async function createChatSession(input: {
 
 export async function deleteChatSession(input: {
   sessionId: string;
-  walletAddress: string;
+  userId: string;
 }): Promise<void> {
   const sessionId = assertUuid(input.sessionId, "sessionId");
-  const walletAddress = normalizeAddress(input.walletAddress, "walletAddress");
+  const userId = assertUserId(input.userId);
   const db = getDb();
 
-  const existing = await db.chatSession.findUnique({
-    where: { id: sessionId },
-    select: { walletAddress: true },
+  const deleted = await db.chatSession.deleteMany({
+    where: { id: sessionId, userId },
   });
-  if (!existing) {
+  if (deleted.count === 0) {
     throw new DeploymentsApiError("NOT_FOUND", "Chat session not found.", 404);
   }
-  if (existing.walletAddress !== walletAddress) {
-    throw new DeploymentsApiError(
-      "FORBIDDEN",
-      "This chat session belongs to another wallet.",
-      403,
-    );
-  }
-
-  await db.chatSession.delete({ where: { id: sessionId } });
 }
 
 export type PersistPriorMessage = {
@@ -225,7 +221,9 @@ export type PersistPriorMessage = {
 
 export type PersistChatTurnInput = {
   sessionId: string;
-  walletAddress: string;
+  userId: string;
+  /** Optional connected-wallet label (metadata only). */
+  walletAddress?: string | null;
   userMessage: string;
   assistantMessage: string;
   lastContract?: {
@@ -245,7 +243,7 @@ export type PersistChatTurnInput = {
 };
 
 /**
- * Ensure the session exists for this wallet, then append user + assistant turns.
+ * Ensure the session exists for this user, then append user + assistant turns.
  * Updates title (first user message) and preview (assistant reply).
  * When priorMessages is provided, rewrites the transcript instead of appending.
  */
@@ -253,7 +251,8 @@ export async function persistChatTurn(
   input: PersistChatTurnInput,
 ): Promise<void> {
   const sessionId = assertUuid(input.sessionId, "sessionId");
-  const walletAddress = normalizeAddress(input.walletAddress, "walletAddress");
+  const userId = assertUserId(input.userId);
+  const walletAddress = optionalWallet(input.walletAddress);
   const userMessage = input.userMessage.trim();
   const assistantMessage = input.assistantMessage.trim();
   if (!userMessage || !assistantMessage) {
@@ -273,16 +272,16 @@ export async function persistChatTurn(
     where: { id: sessionId },
     select: {
       id: true,
-      walletAddress: true,
+      userId: true,
       title: true,
       _count: { select: { messages: true } },
     },
   });
 
-  if (existing && existing.walletAddress !== walletAddress) {
+  if (existing && existing.userId !== userId) {
     throw new DeploymentsApiError(
       "FORBIDDEN",
-      "This chat session belongs to another wallet.",
+      "This chat session belongs to another user.",
       403,
     );
   }
@@ -310,6 +309,7 @@ export async function persistChatTurn(
     await db.chatSession.create({
       data: {
         id: sessionId,
+        userId,
         walletAddress,
         title: titleFromMessage(firstUser),
         preview: previewFromMessage(assistantMessage),
@@ -354,6 +354,7 @@ export async function persistChatTurn(
       data: {
         title: titleFromMessage(firstUser),
         preview: previewFromMessage(assistantMessage),
+        ...(walletAddress ? { walletAddress } : {}),
         ...(lastContractJson !== undefined
           ? { lastContract: lastContractJson }
           : input.dropLastContract
@@ -376,6 +377,7 @@ export async function persistChatTurn(
     where: { id: sessionId },
     data: {
       preview: previewFromMessage(assistantMessage),
+      ...(walletAddress ? { walletAddress } : {}),
       ...(isFirstTurn || existing.title === "New conversation"
         ? { title: titleFromMessage(userMessage) }
         : {}),
@@ -392,7 +394,7 @@ export async function persistChatTurn(
  */
 export async function hydrateMemoryStoreFromDb(input: {
   sessionId: string;
-  walletAddress: string;
+  userId: string;
 }): Promise<void> {
   let detail: ChatSessionDetail;
   try {

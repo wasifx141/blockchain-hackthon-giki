@@ -1,4 +1,4 @@
-# ChainPilot database (Neon + Prisma)
+# AvaCore database (Neon + Prisma)
 
 ## Setup
 

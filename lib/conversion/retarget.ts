@@ -123,7 +123,7 @@ export function retargetConvertSource(
       return {
         success: false,
         code: "UNSUPPORTED_SOURCE_CHAIN",
-        message: `Source chain ${sourceChainId} is not supported by ChainPilot.`,
+        message: `Source chain ${sourceChainId} is not supported by AvaCore.`,
       };
     }
     sourceChain = getChain(sourceChainId) ?? null;
@@ -133,7 +133,7 @@ export function retargetConvertSource(
     return {
       success: false,
       code: "UNSUPPORTED_TARGET_CHAIN",
-      message: `Target chain ${targetChainId} is not supported by ChainPilot.`,
+      message: `Target chain ${targetChainId} is not supported by AvaCore.`,
     };
   }
 
@@ -192,7 +192,7 @@ export function retargetConvertSource(
     return {
       success: false,
       code: "VALIDATION_FAILED",
-      message: "Solidity source failed ChainPilot validation.",
+      message: "Solidity source failed AvaCore validation.",
       errors: analysis.errors,
     };
   }

@@ -18,6 +18,8 @@
 
 import { NextResponse } from "next/server";
 
+import { AuthError, toAuthErrorResponse } from "@/lib/auth/errors";
+import { requireUserFromRequest } from "@/lib/auth/require-user";
 import { retargetConvertSource } from "@/lib/conversion/retarget";
 
 type ConvertBody = {
@@ -48,6 +50,13 @@ function statusForCode(code: string): number {
 }
 
 export async function POST(request: Request) {
+  try {
+    await requireUserFromRequest(request);
+  } catch (error) {
+    if (error instanceof AuthError) return toAuthErrorResponse(error);
+    throw error;
+  }
+
   let body: ConvertBody;
   try {
     body = (await request.json()) as ConvertBody;

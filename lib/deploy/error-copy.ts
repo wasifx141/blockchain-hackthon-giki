@@ -11,7 +11,7 @@ export const DEPLOY_ERROR_COPY: Record<DeployErrorCode, string> = {
   MAINNET_LOCKED:
     "Acknowledge Avalanche mainnet risk before deploying with real AVAX.",
   UNSUPPORTED_CHAIN:
-    "That chain is not supported by ChainPilot. Use Avalanche Fuji or C-Chain.",
+    "That chain is not supported by AvaCore. Use Avalanche Fuji or C-Chain.",
   SIMULATION_REVERT:
     "Deployment simulation reverted. Fix the contract or constructor args before trying again.",
   INSUFFICIENT_GAS:
@@ -22,11 +22,11 @@ export const DEPLOY_ERROR_COPY: Record<DeployErrorCode, string> = {
     "Confirm you understand the contract will be immutable once deployed.",
   USER_REJECTED: "You rejected the transaction in your wallet. Nothing was deployed.",
   TX_FAILED:
-    "The transaction failed on-chain. ChainPilot will not mark this as deployed.",
+    "The transaction failed on-chain. AvaCore will not mark this as deployed.",
   EMPTY_BYTECODE:
     "No contract code was found at the receipt address. Not treating this as deployed.",
   OWNER_MISMATCH:
-    "owner() does not match your connected wallet. Not treating this as a successful ChainPilot deploy.",
+    "owner() does not match your connected wallet. Not treating this as a successful AvaCore deploy.",
   COMPILE_FAILED:
     "Compilation failed. Fix the Solidity (or use Fix in chat) and compile again.",
   NO_DRAFT: "No contract draft loaded. Generate one in /chat or paste source.",

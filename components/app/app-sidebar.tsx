@@ -48,7 +48,7 @@ export function AppSidebar() {
   return (
     <Sidebar collapsible="icon" variant="floating">
       <SidebarHeader className="h-14 shrink-0 justify-center border-b border-sidebar-border px-4 py-0">
-        <Link href="/dashboard" aria-label="ChainPilot home" className="flex items-center">
+        <Link href="/dashboard" aria-label="AvaCore home" className="flex items-center">
           <Logo hideText={collapsed} />
         </Link>
       </SidebarHeader>

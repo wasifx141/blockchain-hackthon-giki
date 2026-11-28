@@ -18,7 +18,7 @@ export function generateApiKey(): {
   prefix: string;
   hash: string;
 } {
-  const plaintext = `cp_${randomBytes(24).toString("base64url")}`;
+  const plaintext = `ac_${randomBytes(24).toString("base64url")}`;
   return {
     plaintext,
     prefix: plaintext.slice(0, 9),
@@ -31,13 +31,13 @@ export function generateApprovalToken(): { token: string; hash: string } {
   return { token, hash: hashSecret(token) };
 }
 
-export function chainpilotPublicUrl(): string {
-  const raw = process.env.CHAINPILOT_PUBLIC_URL?.trim() || "http://localhost:3000";
+export function avacorePublicUrl(): string {
+  const raw = process.env.AVACORE_PUBLIC_URL?.trim() || "http://localhost:3000";
   return raw.replace(/\/+$/, "");
 }
 
 export function approvalUrlForToken(token: string): string {
-  return `${chainpilotPublicUrl()}/deploy?prep=${encodeURIComponent(token)}`;
+  return `${avacorePublicUrl()}/deploy?prep=${encodeURIComponent(token)}`;
 }
 
 /** Default enabled. Set MCP_KEY_CREATION=disabled to stop minting. */

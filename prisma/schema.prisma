@@ -1,4 +1,4 @@
-// ChainPilot — Neon Postgres via Prisma (Phase 7)
+// AvaCore — Neon Postgres via Prisma (Phase 7)
 
 generator client {
   provider = "prisma-client-js"
@@ -33,8 +33,64 @@ enum McpPrepStatus {
   failed
 }
 
+/// Purpose of an emailed one-time verification code.
+enum EmailVerificationPurpose {
+  signup
+  signin
+  recovery
+}
+
+/// Authenticated account. Wallet connection is separate from this identity.
+model User {
+  id              String         @id @default(uuid()) @db.Uuid
+  email           String         @unique
+  emailVerifiedAt DateTime?      @map("email_verified_at") @db.Timestamptz(6)
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  sessions        Session[]
+  deployments     Deployment[]
+  chatSessions    ChatSession[]
+  mcpApiKeys      McpApiKey[]
+
+  @@map("users")
+}
+
+/// Server-side session. Cookie holds the raw token; only the hash is stored.
+model Session {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String   @unique @map("token_hash")
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+  userAgent String?  @map("user_agent")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId], map: "sessions_user_id_idx")
+  @@index([expiresAt], map: "sessions_expires_at_idx")
+  @@map("sessions")
+}
+
+/// Hashed email OTP codes. Single-use; expire after a short TTL.
+model EmailVerification {
+  id          String                   @id @default(uuid()) @db.Uuid
+  email       String
+  purpose     EmailVerificationPurpose
+  codeHash    String                   @map("code_hash")
+  expiresAt   DateTime                 @map("expires_at") @db.Timestamptz(6)
+  consumedAt  DateTime?                @map("consumed_at") @db.Timestamptz(6)
+  attemptCount Int                     @default(0) @map("attempt_count")
+  createdAt   DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([email, purpose], map: "email_verifications_email_purpose_idx")
+  @@index([expiresAt], map: "email_verifications_expires_at_idx")
+  @@map("email_verifications")
+}
+
 model Deployment {
   id                   String           @id @default(uuid()) @db.Uuid
+  userId               String           @map("user_id") @db.Uuid
+  user                 User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// On-chain deployer / owner address (metadata). Not used for HTTP auth.
   walletAddress        String           @map("wallet_address")
   contractAddress      String           @map("contract_address")
   contractName         String           @map("contract_name")
@@ -62,15 +118,19 @@ model Deployment {
   updatedAt            DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@unique([chainId, contractAddress], map: "deployments_chain_contract_uid")
+  @@index([userId, updatedAt(sort: Desc)], map: "deployments_user_updated_idx")
   @@index([walletAddress], map: "deployments_wallet_address_idx")
   @@index([originalDeploymentId], map: "deployments_original_deployment_idx")
   @@map("deployments")
 }
 
-/// Wallet-owned chat conversation (History sheet).
+/// User-owned chat conversation (History sheet).
 model ChatSession {
   id            String        @id @default(uuid()) @db.Uuid
-  walletAddress String        @map("wallet_address")
+  userId        String        @map("user_id") @db.Uuid
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Optional connected-wallet label when the user had a wallet attached.
+  walletAddress String?       @map("wallet_address")
   title         String        @default("New conversation")
   preview       String?
   /// Latest gate-passing contract snapshot for revision context (JSON).
@@ -79,7 +139,7 @@ model ChatSession {
   updatedAt     DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
   messages      ChatMessage[]
 
-  @@index([walletAddress, updatedAt(sort: Desc)], map: "chat_sessions_wallet_updated_idx")
+  @@index([userId, updatedAt(sort: Desc)], map: "chat_sessions_user_updated_idx")
   @@map("chat_sessions")
 }
 
@@ -98,6 +158,8 @@ model ChatMessage {
 /// Dashboard-minted MCP credential. Only the hash is stored; the plaintext is shown once.
 model McpApiKey {
   id         String           @id @default(uuid()) @db.Uuid
+  userId     String           @map("user_id") @db.Uuid
+  user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   label      String           @default("Cursor")
   keyPrefix  String           @map("key_prefix")
   keyHash    String           @unique @map("key_hash")
@@ -106,6 +168,7 @@ model McpApiKey {
   revokedAt  DateTime?        @map("revoked_at") @db.Timestamptz(6)
   sessions   McpPrepSession[]
 
+  @@index([userId], map: "mcp_api_keys_user_id_idx")
   @@index([keyPrefix], map: "mcp_api_keys_prefix_idx")
   @@map("mcp_api_keys")
 }

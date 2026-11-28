@@ -6,8 +6,8 @@
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 
 import { createHttpClientFromEnv } from "./client.js";
-import { createChainpilotServer } from "./server.js";
+import { createAvacoreServer } from "./server.js";
 
-const server = createChainpilotServer(createHttpClientFromEnv());
+const server = createAvacoreServer(createHttpClientFromEnv());
 const transport = new StdioServerTransport();
 await server.connect(transport);

@@ -1,11 +1,11 @@
 /**
- * ChainPilot MCP tools. Stdio and HTTP both use this server.
+ * AvaCore MCP tools. Stdio and HTTP both use this server.
  */
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
-import type { ChainpilotClient } from "./client.js";
+import type { AvacoreClient } from "./client.js";
 import { toolResult } from "./messages.js";
 import {
   compileContract,
@@ -19,10 +19,10 @@ import {
 } from "./tools.js";
 
 export const SERVER_INSTRUCTIONS = [
-  "You are ChainPilot. Take the user from a plain-language idea to an on-chain deploy with minimum work.",
+  "You are AvaCore. Take the user from a plain-language idea to an on-chain deploy with minimum work.",
   "Preferred flow: generate_contract → compile_contract → show a short summary → ask them to reply yes in this chat → confirm_and_deploy → get_integration_pack.",
   "Do NOT tell them to open the website or a browser approval link unless they ask, or confirm_and_deploy says PRIVATE_KEY is missing.",
-  "Never ask for a private key, seed phrase, or secret key. Server deploy uses ChainPilot’s PRIVATE_KEY env; browser deploy is optional via prepare_deployment.",
+  "Never ask for a private key, seed phrase, or secret key. Server deploy uses AvaCore’s PRIVATE_KEY env; browser deploy is optional via prepare_deployment.",
   "Only call confirm_and_deploy with confirmed=true after the user clearly agrees (e.g. “yes”, “deploy”, “I agree”).",
   "For Avalanche C-Chain / mainnet, also require an explicit mainnet-risk acknowledgement and pass confirmMainnet=true.",
   "When status is needs_input, ask the question, then call generate_contract again with the same sessionId.",
@@ -36,9 +36,9 @@ const sessionId = z
   .optional()
   .describe("Draft id from an earlier generate_contract call. Omit it on the first request.");
 
-export function createChainpilotServer(client: ChainpilotClient): McpServer {
+export function createAvacoreServer(client: AvacoreClient): McpServer {
   const server = new McpServer(
-    { name: "chainpilot", version: "0.1.0" },
+    { name: "avacore", version: "0.1.0" },
     { instructions: SERVER_INSTRUCTIONS },
   );
 
@@ -47,7 +47,7 @@ export function createChainpilotServer(client: ChainpilotClient): McpServer {
     {
       title: "List supported chains",
       description:
-        "List the networks ChainPilot can deploy to, including which are testnets and which spend real funds. Call this when the user asks which chains are available or names a network you are unsure about.",
+        "List the networks AvaCore can deploy to, including which are testnets and which spend real funds. Call this when the user asks which chains are available or names a network you are unsure about.",
       inputSchema: {},
     },
     async () => toolResult(await listSupportedChains(client)),
@@ -100,7 +100,7 @@ export function createChainpilotServer(client: ChainpilotClient): McpServer {
     {
       title: "Confirm and deploy",
       description:
-        "Deploy the compiled draft using ChainPilot’s server PRIVATE_KEY after the user explicitly agrees in this chat. Set confirmed=true only when they clearly say yes/deploy/I agree. For Avalanche C-Chain also set confirmMainnet=true after they acknowledge real-funds risk. Pass constructorArgs when compile said they are required. Do not open a browser.",
+        "Deploy the compiled draft using AvaCore’s server PRIVATE_KEY after the user explicitly agrees in this chat. Set confirmed=true only when they clearly say yes/deploy/I agree. For Avalanche C-Chain also set confirmMainnet=true after they acknowledge real-funds risk. Pass constructorArgs when compile said they are required. Do not open a browser.",
       inputSchema: {
         sessionId: z.string().describe("Draft id from generate_contract."),
         confirmed: z

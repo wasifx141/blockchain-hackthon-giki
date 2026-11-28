@@ -1,4 +1,4 @@
-# ChainPilot
+# AvaCore
 
 Deploy real, pre-tested smart contracts on Avalanche with **your own wallet**.
 
@@ -65,8 +65,26 @@ Edit both env files:
 | `SNOWTRACE_API_KEY` | Verify | Placeholder `verify` often works on Fuji |
 | `DATABASE_URL` | Next.js API | Neon **pooled** connection string (runtime) |
 | `DATABASE_URL_UNPOOLED` | Prisma CLI | Neon **direct** URL for `db push` / migrate |
+| `RESEND_API_KEY` | Auth email | From [resend.com](https://resend.com/api-keys) |
+| `AUTH_EMAIL_FROM` | Auth email | Dev: `AvaCore <onboarding@resend.dev>` |
+| `AUTH_SECRET` | Auth | Peppers OTP/session hashes (`openssl rand -base64 32`) |
 
 Compiler note: solc-js is pinned to **0.8.24** (same as Foundry). See `.env.example` comment for `SOLC_VERSION`.
+
+### Authentication (email OTP)
+
+AvaCore is passwordless: sign up / sign in / recover with a 6-digit email code (Resend). Sessions use an httpOnly cookie. Wallet connect remains separate for signing deploys.
+
+1. Set `RESEND_API_KEY`, `AUTH_EMAIL_FROM`, and `AUTH_SECRET` in `.env.local`.
+2. Dev can use Resend’s `onboarding@resend.dev` sender. Production needs a verified domain in Resend.
+3. Push the latest Prisma schema (includes `User` / `Session` / ownership columns):
+
+```bash
+npm run db:generate
+npm run db:push
+```
+
+In-app docs: [/docs/authentication](/docs/authentication).
 
 ### Neon database (Phase 7)
 
@@ -101,7 +119,7 @@ Registry helpers: `getChain` / `getSupportedChain`, `isSupportedChain`, `getSupp
 
 ## Cross-chain conversion (deterministic, no AI)
 
-ChainPilot can redeploy the **same Solidity** on another first-class testnet. Conversion never calls the model and never rewrites source — only `chainId` changes for `POST /api/compile`.
+AvaCore can redeploy the **same Solidity** on another first-class testnet. Conversion never calls the model and never rewrites source — only `chainId` changes for `POST /api/compile`.
 
 | Piece | Behavior |
 | --- | --- |
@@ -291,7 +309,7 @@ Compile failures can **Fix in chat** (pending error consumed on `/chat`).
 
 ### Integration pack (Phase 6)
 
-After verified success (and again from `/dashboard`), ChainPilot offers:
+After verified success (and again from `/dashboard`), AvaCore offers:
 
 | Artifact | Contents |
 | --- | --- |

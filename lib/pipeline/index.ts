@@ -1,5 +1,5 @@
 /**
- * Public surface for the ChainPilot compile pipeline utilities.
+ * Public surface for the AvaCore compile pipeline utilities.
  */
 
 export * from "@/lib/pipeline/types";

@@ -1,5 +1,5 @@
 /**
- * Public surface for the ChainPilot AI chat layer.
+ * Public surface for the AvaCore AI chat layer.
  */
 
 export * from "@/lib/ai/types";

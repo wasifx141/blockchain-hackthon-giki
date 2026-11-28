@@ -259,7 +259,7 @@ export function evaluateDeployGates(input: PreflightInput): DeployGateResult[] {
     gates.push({
       id: "chain",
       ok: false,
-      message: "Target chain is not supported by ChainPilot.",
+      message: "Target chain is not supported by AvaCore.",
     });
   } else if (input.walletChainId !== input.targetChainId) {
     gates.push({

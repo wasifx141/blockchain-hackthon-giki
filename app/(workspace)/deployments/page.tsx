@@ -16,7 +16,6 @@ import {
   ShieldCheck,
   Trash2,
   UserRound,
-  Wallet,
   Workflow,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -77,7 +76,7 @@ function DeploymentsPageInner() {
   const status = parseFilter(searchParams.get("status"));
   const q = searchParams.get("q") ?? "";
 
-  const { address, isConnected } = useAccount();
+  const { address } = useAccount();
   const [records, setRecords] = useState<DeploymentRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -119,16 +118,8 @@ function DeploymentsPageInner() {
       setLoading(true);
       setLoadError(null);
 
-      if (!isConnected || !address) {
-        if (!cancelled) {
-          setRecords([]);
-          setLoading(false);
-        }
-        return;
-      }
-
       const result = await fetchDeployments(
-        { walletAddress: address, includeArchived: true },
+        { includeArchived: true },
         { signal: controller.signal },
       );
 
@@ -155,7 +146,7 @@ function DeploymentsPageInner() {
       cancelled = true;
       controller.abort();
     };
-  }, [address, isConnected, reloadToken]);
+  }, [reloadToken]);
 
   const visible = useMemo(
     () =>
@@ -190,12 +181,10 @@ function DeploymentsPageInner() {
     }
   }
 
-  const disconnected = !isConnected || !address;
-
   return (
     <div className="mx-auto max-w-7xl space-y-8 p-6 md:p-11">
       <PageHeader
-        eyebrow="ChainPilot · Registry"
+        eyebrow="AvaCore · Registry"
         title="Deployments"
         description="History of every contract you've verified and saved — pause, archive, or remove from the registry."
         actions={
@@ -207,19 +196,7 @@ function DeploymentsPageInner() {
         }
       />
 
-      {disconnected ? (
-        <EmptyState
-          icon={Wallet}
-          title="Connect your wallet"
-          description="Your verified deployments are keyed to the deployer wallet. Connect to load history and manage contracts."
-          action={
-            <Button variant="outline" asChild>
-              <Link href="/deploy">Go to deploy</Link>
-            </Button>
-          }
-        />
-      ) : (
-        <>
+      <>
           {loadError ? (
             <p
               className="rounded-2xl border border-destructive/35 bg-destructive/10 px-5 py-3 text-sm text-destructive"
@@ -472,19 +449,16 @@ function DeploymentsPageInner() {
               />
             ) : null}
           </div>
-        </>
-      )}
+      </>
 
-      {address ? (
-        <DeploymentDetailSheet
-          record={selected}
-          walletAddress={address}
-          open={sheetOpen}
-          onOpenChange={handleSheetOpenChange}
-          onChanged={reload}
-          initialAction={initialAction}
-        />
-      ) : null}
+      <DeploymentDetailSheet
+        record={selected}
+        walletAddress={address ?? ""}
+        open={sheetOpen}
+        onOpenChange={handleSheetOpenChange}
+        onChanged={reload}
+        initialAction={initialAction}
+      />
     </div>
   );
 }

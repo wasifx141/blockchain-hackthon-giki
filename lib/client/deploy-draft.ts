@@ -8,12 +8,12 @@ import type { CreateDeploymentRequest } from "@/lib/client/deployments-api";
 import type { SimulationModel } from "@/lib/simulation/types";
 import { normalizeSimulationModel } from "@/lib/simulation/parse";
 
-export const DEPLOY_DRAFT_STORAGE_KEY = "chainpilot.deployDraft.v1";
-export const CHAT_SESSION_STORAGE_KEY = "chainpilot.chatSessionId.v1";
-export const PENDING_COMPILE_ERROR_KEY = "chainpilot.pendingCompileError.v1";
-export const PENDING_REQUIREMENTS_KEY = "chainpilot.pendingRequirements.v1";
+export const DEPLOY_DRAFT_STORAGE_KEY = "avacore.deployDraft.v1";
+export const CHAT_SESSION_STORAGE_KEY = "avacore.chatSessionId.v1";
+export const PENDING_COMPILE_ERROR_KEY = "avacore.pendingCompileError.v1";
+export const PENDING_REQUIREMENTS_KEY = "avacore.pendingRequirements.v1";
 /** Confirmed on-chain deploy whose database row has not been saved yet. */
-export const UNSAVED_DEPLOY_KEY = "chainpilot.unsavedDeploy.v1";
+export const UNSAVED_DEPLOY_KEY = "avacore.unsavedDeploy.v1";
 
 export type DeployDraft = {
   contractSource: string;
@@ -36,7 +36,7 @@ export type DeployDraft = {
   updatedAt: number;
 };
 
-const CONSTRUCTOR_ARGS_KEY = "chainpilot.constructorArgs.v1";
+const CONSTRUCTOR_ARGS_KEY = "avacore.constructorArgs.v1";
 
 function canUseStorage(): boolean {
   return typeof window !== "undefined" && typeof sessionStorage !== "undefined";
@@ -298,6 +298,6 @@ export function formatRequirementsChatMessage(requirements: string): string {
     "",
     requirements.trim(),
     "",
-    "Please generate the ChainPilot contract from these requirements. Do not re-ask facts that are already answered; only ask about fields still marked TBD.",
+    "Please generate the AvaCore contract from these requirements. Do not re-ask facts that are already answered; only ask about fields still marked TBD.",
   ].join("\n");
 }

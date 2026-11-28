@@ -5,7 +5,7 @@ import { Moon, Sun } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /**
- * Toggles `.light` / `.dark` on <html> and persists to localStorage `cp-theme`.
+ * Toggles `.light` / `.dark` on <html> and persists to localStorage `ac-theme`.
  * Must stay in sync with the inline script in app/layout.tsx.
  */
 export function ThemeToggle({ className }: { className?: string }) {
@@ -27,7 +27,7 @@ export function ThemeToggle({ className }: { className?: string }) {
       root.classList.remove("light");
     }
     try {
-      localStorage.setItem("cp-theme", next ? "light" : "dark");
+      localStorage.setItem("ac-theme", next ? "light" : "dark");
     } catch {
       /* ignore */
     }

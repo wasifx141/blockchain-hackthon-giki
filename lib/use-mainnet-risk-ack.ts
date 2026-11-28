@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 
-export const MAINNET_RISK_ACK_STORAGE_KEY = "chainpilot.mainnetRiskAck";
+export const MAINNET_RISK_ACK_STORAGE_KEY = "avacore.mainnetRiskAck";
 
 export function useMainnetRiskAck() {
   const [acknowledged, setAcknowledged] = useState(false);

@@ -178,6 +178,7 @@ export async function fetchDeploymentById(
     response = await fetch(`/api/deployments/${encodeURIComponent(id)}`, {
       method: "GET",
       signal: init?.signal,
+      credentials: "same-origin",
     });
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") {
@@ -239,6 +240,7 @@ export async function postDeployment(
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
       signal: init?.signal,
+      credentials: "same-origin",
     });
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") {
@@ -295,25 +297,29 @@ export type ListDeploymentsResult =
   | DeploymentsApiErrorBody;
 
 /**
- * GET /api/deployments?walletAddress=&includeArchived=
+ * GET /api/deployments?includeArchived=
+ * Scoped to the signed-in user via session cookie.
  */
 export async function fetchDeployments(
-  params: { walletAddress: string; includeArchived?: boolean },
+  params?: { includeArchived?: boolean },
   init?: { signal?: AbortSignal },
 ): Promise<ListDeploymentsResult> {
-  const search = new URLSearchParams({
-    walletAddress: params.walletAddress,
-  });
-  if (params.includeArchived) {
+  const search = new URLSearchParams();
+  if (params?.includeArchived) {
     search.set("includeArchived", "true");
   }
+  const qs = search.toString();
 
   let response: Response;
   try {
-    response = await fetch(`/api/deployments?${search.toString()}`, {
-      method: "GET",
-      signal: init?.signal,
-    });
+    response = await fetch(
+      qs ? `/api/deployments?${qs}` : "/api/deployments",
+      {
+        method: "GET",
+        signal: init?.signal,
+        credentials: "same-origin",
+      },
+    );
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") {
       throw error;
@@ -359,12 +365,11 @@ export async function fetchDeployments(
 }
 
 export type PatchDeploymentRequest =
-  | { action: "archive"; walletAddress?: string }
-  | { action: "unarchive"; walletAddress?: string }
+  | { action: "archive" }
+  | { action: "unarchive" }
   | {
       action: "setStatus";
       status: "active" | "paused";
-      walletAddress?: string;
     };
 
 export type PatchDeploymentSuccess = {
@@ -391,6 +396,7 @@ export async function patchDeploymentApi(
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
       signal: init?.signal,
+      credentials: "same-origin",
     });
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") {
@@ -447,20 +453,18 @@ export type DeleteDeploymentResult =
   | DeploymentsApiErrorBody;
 
 /**
- * DELETE /api/deployments/[id] — remove from ChainPilot registry only.
+ * DELETE /api/deployments/[id] — remove from AvaCore registry only.
  */
 export async function deleteDeploymentApi(
   id: string,
-  body?: { walletAddress?: string },
   init?: { signal?: AbortSignal },
 ): Promise<DeleteDeploymentResult> {
   let response: Response;
   try {
     response = await fetch(`/api/deployments/${encodeURIComponent(id)}`, {
       method: "DELETE",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body ?? {}),
       signal: init?.signal,
+      credentials: "same-origin",
     });
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") {

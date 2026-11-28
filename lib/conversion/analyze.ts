@@ -1,6 +1,6 @@
 /**
  * Static analysis for pasted Solidity before cross-chain retarget.
- * No AI, no solc — uses the same ChainPilot source gates as compile.
+ * No AI, no solc — uses the same AvaCore source gates as compile.
  */
 
 import {
@@ -79,7 +79,7 @@ export function analyzeConvertSource(
       return {
         success: false,
         code: "UNSUPPORTED_SOURCE_CHAIN",
-        message: `Source chain ${chainId} is not supported by ChainPilot.`,
+        message: `Source chain ${chainId} is not supported by AvaCore.`,
       };
     }
     sourceChain = getChain(chainId) ?? null;

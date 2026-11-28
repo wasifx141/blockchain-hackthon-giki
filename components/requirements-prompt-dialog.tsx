@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Copy a ChainPilot-aware prompt for an external LLM, then paste the reply
+ * Copy a AvaCore-aware prompt for an external LLM, then paste the reply
  * into Chat (inline when already on /chat, or navigate from elsewhere).
  */
 import { useMemo, useState } from "react";

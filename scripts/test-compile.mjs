@@ -140,7 +140,7 @@ async function runHttp() {
 }
 
 async function main() {
-  console.log("ChainPilot compile smoke test");
+  console.log("AvaCore compile smoke test");
   console.log(`fixture: ${fixturePath}`);
 
   runInProcessViaTsx();

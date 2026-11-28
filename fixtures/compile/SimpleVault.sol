@@ -10,7 +10,7 @@ import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol
 
 /**
  * @title SimpleVault
- * @notice Native-gas vault reference implementation for ChainPilot.
+ * @notice Native-gas vault reference implementation for AvaCore.
  * @dev Intended networks (see lib/chains.ts):
  *      - Avalanche Fuji Testnet (43113) — primary / default
  *      - Avalanche C-Chain (43114) — when the user acknowledges mainnet risk

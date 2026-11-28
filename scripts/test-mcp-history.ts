@@ -397,8 +397,16 @@ async function testGenerateRouteSurvivesRestart(): Promise<void> {
   loadEnv({ path: ".env.local" });
   loadEnv({ path: ".env" });
   const minted = generateApiKey();
-  const key = await getDb().mcpApiKey.create({
+  const db = getDb();
+  const user = await db.user.create({
     data: {
+      email: `mcp-history-${Date.now()}@test.local`,
+      emailVerifiedAt: new Date(),
+    },
+  });
+  const key = await db.mcpApiKey.create({
+    data: {
+      userId: user.id,
       label: "mcp-history-test",
       keyPrefix: minted.prefix,
       keyHash: minted.hash,
@@ -480,7 +488,7 @@ async function testGenerateRouteSurvivesRestart(): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  console.log("ChainPilot MCP history restore");
+  console.log("AvaCore MCP history restore");
   try {
     testTransitions();
     await testHistoryRestore();

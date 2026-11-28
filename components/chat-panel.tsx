@@ -381,15 +381,9 @@ export function ChatPanel() {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, busy]);
 
-  // Load history when the sheet opens (wallet required).
+  // Load history when the sheet opens (scoped to signed-in user).
   useEffect(() => {
     if (!historyOpen) return;
-    if (!isConnected || !address) {
-      setHistorySessions([]);
-      setHistoryError(null);
-      setHistoryLoading(false);
-      return;
-    }
 
     const controller = new AbortController();
     setHistoryLoading(true);
@@ -397,10 +391,9 @@ export function ChatPanel() {
 
     void (async () => {
       try {
-        const sessions = await fetchChatSessions(
-          { walletAddress: address },
-          { signal: controller.signal },
-        );
+        const sessions = await fetchChatSessions({
+          signal: controller.signal,
+        });
         setHistorySessions(sessions);
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") return;
@@ -419,7 +412,7 @@ export function ChatPanel() {
     })();
 
     return () => controller.abort();
-  }, [historyOpen, isConnected, address]);
+  }, [historyOpen]);
 
   const sendTurn = useCallback(
     async (message: string, options?: SendTurnOptions) => {
@@ -467,14 +460,12 @@ export function ChatPanel() {
         pending: true,
       });
 
-      // With a wallet: always sync the full kept transcript so History stays
-      // complete (covers mid-chat connect, edit, and retry).
+      // Always sync the full kept transcript so History stays complete
+      // (covers edit/retry and mid-session restores).
       const priorMessages =
         priorUi !== undefined
           ? toPriorMessages(priorUi)
-          : address
-            ? toPriorMessages(baseMessages)
-            : undefined;
+          : toPriorMessages(baseMessages);
 
       try {
         setHistorySaveWarning(null);
@@ -492,7 +483,7 @@ export function ChatPanel() {
           return;
         }
 
-        if (address && response.historySaved === false) {
+        if (response.historySaved === false) {
           setHistorySaveWarning(
             "Reply ready, but History didn’t save. Check your connection and try again.",
           );
@@ -579,7 +570,7 @@ export function ChatPanel() {
         ? `chain ${pending.chainId}`
         : "the selected chain";
     void sendTurn(
-      `I pasted a contract from outside ChainPilot and it failed to compile for ${chainLabel}. Fix it so I can deploy it. Keep the original behavior — names, prices, quantities, and functions — and explain what you changed.`,
+      `I pasted a contract from outside AvaCore and it failed to compile for ${chainLabel}. Fix it so I can deploy it. Keep the original behavior — names, prices, quantities, and functions — and explain what you changed.`,
       { compileError: pending },
     );
   }, [sessionId, sendTurn]);
@@ -661,43 +652,38 @@ export function ChatPanel() {
     if (oldId) clearChatTranscript(oldId);
 
     let id: string;
-    if (isConnected && address) {
-      try {
-        const session = await createChatSessionClient({
-          walletAddress: address,
-        });
-        setChatSessionId(session.id);
-        id = session.id;
-        setSessionId(session.id);
-      } catch (err) {
-        const messageText = isChatApiError(err)
-          ? err.error
-          : err instanceof Error
-            ? err.message
-            : "Failed to create conversation.";
-        id = resetChatSessionId();
-        setSessionId(id);
-        const msgs: UiMessage[] = [
-          {
-            id: newId(),
-            role: "error",
-            content: messageText,
-          },
-        ];
-        setMessages(msgs);
-        persistSnapshot({
-          sessionId: id,
-          messages: msgs,
-          latestReady: null,
-          input: "",
-          pending: false,
-        });
-        setHistoryOpen(false);
-        return;
-      }
-    } else {
+    try {
+      const session = await createChatSessionClient({
+        ...(address ? { walletAddress: address } : {}),
+      });
+      setChatSessionId(session.id);
+      id = session.id;
+      setSessionId(session.id);
+    } catch (err) {
+      const messageText = isChatApiError(err)
+        ? err.error
+        : err instanceof Error
+          ? err.message
+          : "Failed to create conversation.";
       id = resetChatSessionId();
       setSessionId(id);
+      const msgs: UiMessage[] = [
+        {
+          id: newId(),
+          role: "error",
+          content: messageText,
+        },
+      ];
+      setMessages(msgs);
+      persistSnapshot({
+        sessionId: id,
+        messages: msgs,
+        latestReady: null,
+        input: "",
+        pending: false,
+      });
+      setHistoryOpen(false);
+      return;
     }
 
     const msgs: UiMessage[] = [
@@ -721,13 +707,12 @@ export function ChatPanel() {
   }
 
   async function handleSelectSession(summary: ChatSessionSummary) {
-    if (!address || historyBusyId) return;
+    if (historyBusyId) return;
     setHistoryBusyId(summary.id);
     setHistoryError(null);
     try {
       const detail = await fetchChatSession({
         sessionId: summary.id,
-        walletAddress: address,
       });
 
       setChatSessionId(detail.id);
@@ -809,13 +794,12 @@ export function ChatPanel() {
   }
 
   async function handleDeleteSession(summary: ChatSessionSummary) {
-    if (!address || historyBusyId) return;
+    if (historyBusyId) return;
     setHistoryBusyId(summary.id);
     setHistoryError(null);
     try {
       await deleteChatSessionClient({
         sessionId: summary.id,
-        walletAddress: address,
       });
       clearChatTranscript(summary.id);
       setHistorySessions((prev) => prev.filter((s) => s.id !== summary.id));
@@ -872,11 +856,7 @@ export function ChatPanel() {
                 <SheetTitle>Conversations</SheetTitle>
               </SheetHeader>
 
-              {!isConnected || !address ? (
-                <p className="px-6 py-4 text-sm text-muted-foreground">
-                  Connect your wallet to view and restore saved chat history.
-                </p>
-              ) : historyLoading ? (
+              {historyLoading ? (
                 <p className="px-6 py-4 text-sm text-muted-foreground">
                   Loading…
                 </p>

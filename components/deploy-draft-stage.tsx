@@ -308,7 +308,7 @@ export function DeployDraftStage({
             </div>
             {familyMeta.mainnetId == null ? (
               <p className="text-[11px] text-muted-foreground">
-                Mainnet not enabled for {familyMeta.label} in ChainPilot yet.
+                Mainnet not enabled for {familyMeta.label} in AvaCore yet.
               </p>
             ) : null}
           </div>

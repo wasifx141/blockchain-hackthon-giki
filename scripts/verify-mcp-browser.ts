@@ -85,11 +85,11 @@ async function verifySettings(
     document.body.innerText.includes("Copy this key now"),
   );
   await page.waitForFunction(() =>
-    /cp_[A-Za-z0-9_-]{20,}/.test(document.body.innerText),
+    /ac_[A-Za-z0-9_-]{20,}/.test(document.body.innerText),
   );
 
   const withKey = await page.evaluate(() => document.body.innerText);
-  const match = withKey.match(/cp_[A-Za-z0-9_-]{20,}/);
+  const match = withKey.match(/ac_[A-Za-z0-9_-]{20,}/);
   assert(match, "full key not shown once");
   const fullKey = match[0]!;
   const prefix = fullKey.slice(0, 9);
@@ -215,7 +215,7 @@ async function verifyDeploy(
   });
   await page.evaluate((draft) => {
     sessionStorage.setItem(
-      "chainpilot.deployDraft.v1",
+      "avacore.deployDraft.v1",
       JSON.stringify(draft),
     );
   }, oldDraft);
@@ -268,7 +268,7 @@ async function verifyDeploy(
 
   await page.evaluate((draft) => {
     sessionStorage.setItem(
-      "chainpilot.deployDraft.v1",
+      "avacore.deployDraft.v1",
       JSON.stringify(draft),
     );
   }, oldDraft);
@@ -313,14 +313,21 @@ async function main(): Promise<void> {
       () => null,
     );
     if (!probe) {
-      throw new Error("ChainPilot is not reachable at http://localhost:3000. Start it with npm run dev.");
+      throw new Error("AvaCore is not reachable at http://localhost:3000. Start it with npm run dev.");
     }
   }
 
   const db = getDb();
   const key = generateApiKey();
+  const user = await db.user.create({
+    data: {
+      email: `mcp-browser-${Date.now()}@test.local`,
+      emailVerifiedAt: new Date(),
+    },
+  });
   const apiKey = await db.mcpApiKey.create({
     data: {
+      userId: user.id,
       label: "phase5-browser-check",
       keyPrefix: key.prefix,
       keyHash: key.hash,

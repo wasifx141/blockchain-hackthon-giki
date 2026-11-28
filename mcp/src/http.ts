@@ -1,29 +1,39 @@
 /**
  * Optional Streamable HTTP transport. Stdio is the Cursor path.
  * Logs go to stderr.
+ *
+ * On Vercel this file is the Express service entrypoint (default export),
+ * publicly routed at POST /mcp. Locally, `npm run mcp:http` listens on
+ * PORT (or MCP_HTTP_PORT, default 8787).
+ *
+ * AVACORE_BASE_URL is injected by the Vercel service binding (mcp → app).
+ * Do not set that variable in the Vercel dashboard for the mcp service.
+ * Approval links are built by the app using AVACORE_PUBLIC_URL (set on app).
  */
 
 import { createMcpExpressApp } from "@modelcontextprotocol/sdk/server/express.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { Request, Response } from "express";
 
-import { createHttpClient } from "./client.js";
-import { createChainpilotServer } from "./server.js";
+import { createHttpClientFromEnv } from "./client.js";
+import { createAvacoreServer } from "./server.js";
 
 function apiKeyFromHeader(header: string | undefined): string | undefined {
-  if (!header?.trim()) return process.env.CHAINPILOT_API_KEY?.trim() || undefined;
+  if (!header?.trim()) return process.env.AVACORE_API_KEY?.trim() || undefined;
   const bearer = /^Bearer\s+(\S+)\s*$/i.exec(header.trim());
   return bearer?.[1] ?? header.trim();
 }
 
-const port = Number(process.env.MCP_HTTP_PORT ?? "8787");
-const host = "127.0.0.1";
+const isVercel = Boolean(process.env.VERCEL);
+/** Prefer Vercel's PORT; fall back to MCP_HTTP_PORT for local `npm run mcp:http`. */
+const port = Number(process.env.PORT ?? process.env.MCP_HTTP_PORT ?? "8787");
+/** Localhost for standalone listen; 0.0.0.0 on Vercel (no DNS-rebinding Host check). */
+const host = isVercel ? "0.0.0.0" : "127.0.0.1";
 const app = createMcpExpressApp({ host });
 
 app.post("/mcp", async (req: Request, res: Response) => {
-  const server = createChainpilotServer(
-    createHttpClient({
-      baseUrl: process.env.CHAINPILOT_BASE_URL?.trim() || "http://localhost:3000",
+  const server = createAvacoreServer(
+    createHttpClientFromEnv({
       apiKey: apiKeyFromHeader(
         typeof req.headers.authorization === "string" ? req.headers.authorization : undefined,
       ),
@@ -44,7 +54,7 @@ app.post("/mcp", async (req: Request, res: Response) => {
     console.error(
       JSON.stringify({
         ts: new Date().toISOString(),
-        scope: "chainpilot-mcp",
+        scope: "avacore-mcp",
         route: "POST /mcp",
         code: name,
       }),
@@ -59,18 +69,23 @@ app.post("/mcp", async (req: Request, res: Response) => {
   }
 });
 
-const httpServer = app.listen(port, host, () => {
-  console.error(`ChainPilot MCP HTTP listening on http://${host}:${port}/mcp`);
-});
+export default app;
 
-httpServer.on("error", (error: NodeJS.ErrnoException) => {
-  console.error(
-    JSON.stringify({
-      ts: new Date().toISOString(),
-      scope: "chainpilot-mcp",
-      route: "listen",
-      code: error.code ?? error.name,
-    }),
-  );
-  process.exit(1);
-});
+// Express-on-Vercel uses the default export. Standalone / local still listens.
+if (!isVercel) {
+  const httpServer = app.listen(port, host, () => {
+    console.error(`AvaCore MCP HTTP listening on http://${host}:${port}/mcp`);
+  });
+
+  httpServer.on("error", (error: NodeJS.ErrnoException) => {
+    console.error(
+      JSON.stringify({
+        ts: new Date().toISOString(),
+        scope: "avacore-mcp",
+        route: "listen",
+        code: error.code ?? error.name,
+      }),
+    );
+    process.exit(1);
+  });
+}

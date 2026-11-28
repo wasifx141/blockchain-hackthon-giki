@@ -24,16 +24,16 @@ const instrumentSerif = Instrument_Serif({
 });
 
 export const metadata: Metadata = {
-  title: "ChainPilot",
+  title: "AvaCore",
   description:
     "Deploy pre-tested smart contracts on Avalanche Fuji with your own wallet.",
 };
 
 /**
- * Prevents flash of wrong theme. Dark is default; `cp-theme=light` adds `.light`
+ * Prevents flash of wrong theme. Dark is default; `ac-theme=light` adds `.light`
  * and removes `.dark` so both semantic tokens and Tailwind `dark:` utilities work.
  */
-const themeInitScript = `(function(){try{var t=localStorage.getItem('cp-theme');var d=document.documentElement;if(t==='light'){d.classList.add('light');d.classList.remove('dark')}else{d.classList.add('dark');d.classList.remove('light')}}catch(e){}})();`;
+const themeInitScript = `(function(){try{var t=localStorage.getItem('ac-theme');var d=document.documentElement;if(t==='light'){d.classList.add('light');d.classList.remove('dark')}else{d.classList.add('dark');d.classList.remove('light')}}catch(e){}})();`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

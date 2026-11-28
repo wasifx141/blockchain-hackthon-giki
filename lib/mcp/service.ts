@@ -200,7 +200,7 @@ async function requireApiKey(request: Request): Promise<AuthOk | AuthNo> {
   const header = request.headers.get("authorization") ?? "";
   const match = /^Bearer\s+(\S+)\s*$/i.exec(header);
   const token = match?.[1];
-  if (!token || !token.startsWith("cp_") || token.length < 20) {
+  if (!token || !token.startsWith("ac_") || token.length < 20) {
     return { ok: false, result: result(401, rejectedApiKey()) };
   }
   const key = await getDb().mcpApiKey.findUnique({
@@ -286,7 +286,10 @@ function cleanLabel(value: unknown): string {
   return trimmed || "Cursor";
 }
 
-export async function mintApiKey(request: Request): Promise<McpRouteResult> {
+export async function mintApiKey(
+  request: Request,
+  userId: string,
+): Promise<McpRouteResult> {
   if (!mcpKeyCreationEnabled()) {
     return result(403, keyCreationDisabled());
   }
@@ -307,6 +310,7 @@ export async function mintApiKey(request: Request): Promise<McpRouteResult> {
   const minted = generateApiKey();
   const row = await getDb().mcpApiKey.create({
     data: {
+      userId,
       label,
       keyPrefix: minted.prefix,
       keyHash: minted.hash,
@@ -324,10 +328,10 @@ export async function mintApiKey(request: Request): Promise<McpRouteResult> {
   });
 }
 
-/** Prefixes only. The plaintext key is never listed. */
-export async function listApiKeys(): Promise<McpRouteResult> {
+/** Prefixes only. The plaintext key is never listed. Scoped to userId. */
+export async function listApiKeys(userId: string): Promise<McpRouteResult> {
   const rows = await getDb().mcpApiKey.findMany({
-    where: { revokedAt: null },
+    where: { userId, revokedAt: null },
     orderBy: { createdAt: "desc" },
     select: {
       id: true,
@@ -364,16 +368,21 @@ export async function listApiKeys(): Promise<McpRouteResult> {
   );
 }
 
-export async function revokeApiKeyById(id: string): Promise<McpRouteResult> {
+export async function revokeApiKeyById(
+  id: string,
+  userId: string,
+): Promise<McpRouteResult> {
   if (!UUID_RE.test(id)) {
     return invalidBodyResult("That key id is not a valid UUID.");
   }
   const updated = await getDb().mcpApiKey.updateMany({
-    where: { id, revokedAt: null },
+    where: { id, userId, revokedAt: null },
     data: { revokedAt: new Date() },
   });
   if (updated.count === 0) {
-    const existing = await getDb().mcpApiKey.findUnique({ where: { id } });
+    const existing = await getDb().mcpApiKey.findFirst({
+      where: { id, userId },
+    });
     if (!existing) {
       return result(
         404,
@@ -402,7 +411,7 @@ export async function listSupportedChains(request: Request): Promise<McpRouteRes
     200,
     envelope({
       status: "ok",
-      userMessage: `ChainPilot can prepare a deployment on these networks:\n${lines.join("\n")}\nFuji is the usual testnet.`,
+      userMessage: `AvaCore can prepare a deployment on these networks:\n${lines.join("\n")}\nFuji is the usual testnet.`,
       nextStep:
         "If the user has not chosen a network, ask them to pick one, then call generate_contract.",
       data: { chains },
@@ -728,7 +737,7 @@ export async function prepareDeployment(request: Request): Promise<McpRouteResul
   });
 
   if (decision.action === "already_deployed") {
-    return deployedStatusResult(session);
+    return deployedStatusResult(session, auth.key.userId);
   }
   if (decision.action === "not_compiled") {
     return result(200, prepareBeforeCompile(session.id));
@@ -887,10 +896,11 @@ function statusEnvelope(session: McpPrepSession, deployment?: DeploymentRecord):
 
 async function loadLinkedDeployment(
   session: McpPrepSession,
+  userId: string,
 ): Promise<DeploymentRecord | undefined> {
   if (!session.deploymentId) return undefined;
   try {
-    return await getDeploymentRecord(session.deploymentId);
+    return await getDeploymentRecord(session.deploymentId, userId);
   } catch (error) {
     if (error instanceof DeploymentsApiError && error.code === "NOT_FOUND") {
       return undefined;
@@ -899,8 +909,11 @@ async function loadLinkedDeployment(
   }
 }
 
-async function deployedStatusResult(session: McpPrepSession): Promise<McpRouteResult> {
-  const deployment = await loadLinkedDeployment(session);
+async function deployedStatusResult(
+  session: McpPrepSession,
+  userId: string,
+): Promise<McpRouteResult> {
+  const deployment = await loadLinkedDeployment(session, userId);
   return result(200, statusEnvelope(session, deployment));
 }
 
@@ -913,7 +926,7 @@ export async function getSessionStatus(request: Request, sessionId: string): Pro
   const found = await ownedSession(auth.key.id, sessionId);
   if (!found) return result(404, sessionNotFound());
   const session = await markExpiredIfNeeded(found, new Date());
-  const deployment = await loadLinkedDeployment(session);
+  const deployment = await loadLinkedDeployment(session, auth.key.userId);
   return result(200, statusEnvelope(session, deployment));
 }
 
@@ -935,7 +948,10 @@ export async function getIntegrationPack(
   }
   let deployment: DeploymentRecord;
   try {
-    deployment = await getDeploymentRecord(session.deploymentId);
+    deployment = await getDeploymentRecord(
+      session.deploymentId,
+      auth.key.userId,
+    );
   } catch (error) {
     if (error instanceof DeploymentsApiError && error.code === "NOT_FOUND") {
       return result(404, deploymentMissing(session.id));
@@ -1030,7 +1046,7 @@ export async function readPrep(token: string): Promise<McpRouteResult> {
       userMessage:
         status === "deployed"
           ? "This contract is already deployed. You can review the source, but the approval was used."
-          : "This approval link is ready. Connect your wallet in ChainPilot and confirm. Your private key stays in the wallet.",
+          : "This approval link is ready. Connect your wallet in AvaCore and confirm. Your private key stays in the wallet.",
       nextStep:
         status === "deployed"
           ? "Call get_deployment_status with this sessionId."
@@ -1058,10 +1074,18 @@ export async function completePrep(token: string, request: Request): Promise<Mcp
   }
   const deploymentId = requested.trim().toLowerCase();
 
+  const keyOwner = await getDb().mcpApiKey.findUnique({
+    where: { id: session.apiKeyId },
+    select: { userId: true },
+  });
+  if (!keyOwner) {
+    return result(404, expiredLink());
+  }
+
   let deployment: DeploymentRecord | undefined;
   let deploymentExists = false;
   try {
-    deployment = await getDeploymentRecord(deploymentId);
+    deployment = await getDeploymentRecord(deploymentId, keyOwner.userId);
     deploymentExists = true;
   } catch (error) {
     if (error instanceof DeploymentsApiError && error.code === "NOT_FOUND") {
@@ -1256,6 +1280,7 @@ export async function confirmAndDeploy(request: Request): Promise<McpRouteResult
     let record: DeploymentRecord;
     try {
       record = await createDeployment({
+        userId: auth.key.userId,
         walletAddress: deployed.walletAddress,
         contractAddress: deployed.contractAddress,
         contractName: session.contractName,

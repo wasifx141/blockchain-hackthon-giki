@@ -9,7 +9,7 @@ export function SiteNav() {
   return (
     <header className="sticky top-0 z-30 border-b border-border/40 bg-background/90 md:bg-background/40 md:backdrop-blur-2xl md:backdrop-saturate-150">
       <div className="mx-auto grid h-16 max-w-7xl grid-cols-[auto_1fr_auto] items-center gap-3 px-4 sm:gap-8 sm:px-6 md:px-11">
-        <Link href="/" aria-label="ChainPilot home" className="min-w-0">
+        <Link href="/" aria-label="AvaCore home" className="min-w-0">
           {/* Text hidden on very small screens so CTA stays visible */}
           <span className="sm:hidden">
             <Logo hideText />

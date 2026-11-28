@@ -218,7 +218,7 @@ export function compileContract(
       import: findImports,
     });
   } catch (error) {
-    console.error("[ChainPilot compile] solc threw:", error);
+    console.error("[AvaCore compile] solc threw:", error);
     throw new PipelineError(
       "COMPILATION_FAILED",
       "solc failed to run. See server logs for details.",
@@ -230,7 +230,7 @@ export function compileContract(
   try {
     output = JSON.parse(rawOutput) as SolcOutput;
   } catch (error) {
-    console.error("[ChainPilot compile] invalid solc JSON:", rawOutput.slice(0, 500));
+    console.error("[AvaCore compile] invalid solc JSON:", rawOutput.slice(0, 500));
     throw new PipelineError(
       "COMPILATION_FAILED",
       "solc returned invalid JSON output.",
@@ -243,7 +243,7 @@ export function compileContract(
 
   if (fatalErrors.length > 0) {
     console.error(
-      "[ChainPilot compile] solc errors:\n",
+      "[AvaCore compile] solc errors:\n",
       fatalErrors.join("\n"),
     );
     throw new PipelineError(
@@ -303,7 +303,7 @@ function extractArtifacts(
   if (hasUnlinkedLibraries(creation) || hasUnlinkedLibraries(deployed)) {
     throw new PipelineError(
       "COMPILATION_FAILED",
-      `Contract "${contractName}" has unlinked library references. ChainPilot only supports fully linked single-file contracts.`,
+      `Contract "${contractName}" has unlinked library references. AvaCore only supports fully linked single-file contracts.`,
     );
   }
 

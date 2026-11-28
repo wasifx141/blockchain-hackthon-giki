@@ -1,6 +1,6 @@
-# ChainPilot Project Rules
+# AvaCore Project Rules
 
-This file is the working agreement for humans and coding agents on ChainPilot.
+This file is the working agreement for humans and coding agents on AvaCore.
 Quality is the requirement. Speed is not an excuse for broken or shallow work.
 
 ---

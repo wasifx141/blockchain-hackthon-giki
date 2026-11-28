@@ -176,7 +176,7 @@ function ReviewField({
   );
 }
 
-/** Default behavior bullets aligned with ChainPilot contract rules. */
+/** Default behavior bullets aligned with AvaCore contract rules. */
 export function defaultBehaviorNotes(
   requiresConstructorArgs: boolean,
 ): string[] {

@@ -229,14 +229,14 @@ const CHAT_SESSION_STORE_VERSION = 2;
 
 /** Process-wide store for the Next.js API route. */
 const globalForSessions = globalThis as typeof globalThis & {
-  __chainpilotChatSessions?: ChatSessionStore;
-  __chainpilotChatSessionsVersion?: number;
+  __avacoreChatSessions?: ChatSessionStore;
+  __avacoreChatSessionsVersion?: number;
 };
 
 function isCompatibleStore(store: ChatSessionStore | undefined): boolean {
   return (
     !!store &&
-    globalForSessions.__chainpilotChatSessionsVersion ===
+    globalForSessions.__avacoreChatSessionsVersion ===
       CHAT_SESSION_STORE_VERSION &&
     typeof store.replaceMessages === "function" &&
     typeof store.clearLastContract === "function"
@@ -244,13 +244,13 @@ function isCompatibleStore(store: ChatSessionStore | undefined): boolean {
 }
 
 export function getChatSessionStore(): ChatSessionStore {
-  if (!isCompatibleStore(globalForSessions.__chainpilotChatSessions)) {
-    globalForSessions.__chainpilotChatSessions?.stopSweeper();
+  if (!isCompatibleStore(globalForSessions.__avacoreChatSessions)) {
+    globalForSessions.__avacoreChatSessions?.stopSweeper();
     const store = new ChatSessionStore();
     store.startSweeper();
-    globalForSessions.__chainpilotChatSessions = store;
-    globalForSessions.__chainpilotChatSessionsVersion =
+    globalForSessions.__avacoreChatSessions = store;
+    globalForSessions.__avacoreChatSessionsVersion =
       CHAT_SESSION_STORE_VERSION;
   }
-  return globalForSessions.__chainpilotChatSessions!;
+  return globalForSessions.__avacoreChatSessions!;
 }

@@ -3,12 +3,14 @@
  * PATCH  /api/deployments/[id]
  * DELETE /api/deployments/[id]
  *
- * PATCH body: { action: 'archive' | 'unarchive' | 'setStatus', status?: 'active'|'paused', walletAddress? }
- * DELETE body: { walletAddress? }
+ * Scoped to the authenticated user.
+ * PATCH body: { action: 'archive' | 'unarchive' | 'setStatus', status?: 'active'|'paused' }
  */
 
 import { NextResponse } from "next/server";
 
+import { AuthError, toAuthErrorResponse } from "@/lib/auth/errors";
+import { requireUserFromRequest } from "@/lib/auth/require-user";
 import {
   deleteDeployment,
   getDeploymentRecord,
@@ -23,8 +25,14 @@ type RouteContext = {
   params: Promise<{ id: string }>;
 };
 
-export async function GET(_request: Request, context: RouteContext) {
+function mapRouteError(error: unknown) {
+  if (error instanceof AuthError) return toAuthErrorResponse(error);
+  return toDeploymentsErrorResponse(error);
+}
+
+export async function GET(request: Request, context: RouteContext) {
   try {
+    const user = await requireUserFromRequest(request);
     const { id } = await context.params;
     if (!id || typeof id !== "string") {
       throw new DeploymentsApiError(
@@ -33,25 +41,21 @@ export async function GET(_request: Request, context: RouteContext) {
         400,
       );
     }
-    const record = await getDeploymentRecord(id);
+    const record = await getDeploymentRecord(id, user.id);
     return NextResponse.json({ success: true, deployment: record });
   } catch (error) {
-    return toDeploymentsErrorResponse(error);
+    return mapRouteError(error);
   }
 }
 
 type PatchBody = {
   action?: unknown;
   status?: unknown;
-  walletAddress?: unknown;
-};
-
-type DeleteBody = {
-  walletAddress?: unknown;
 };
 
 export async function PATCH(request: Request, context: RouteContext) {
   try {
+    const user = await requireUserFromRequest(request);
     const { id } = await context.params;
     if (!id || typeof id !== "string") {
       throw new DeploymentsApiError(
@@ -85,11 +89,6 @@ export async function PATCH(request: Request, context: RouteContext) {
       );
     }
 
-    const walletAddress =
-      typeof body.walletAddress === "string"
-        ? body.walletAddress
-        : undefined;
-
     let record;
     if (body.action === "setStatus") {
       if (body.status !== "active" && body.status !== "paused") {
@@ -103,28 +102,29 @@ export async function PATCH(request: Request, context: RouteContext) {
       record = await patchDeployment(id, {
         action: "setStatus",
         status: body.status,
-        ...(walletAddress ? { walletAddress } : {}),
+        userId: user.id,
       });
     } else if (body.action === "archive") {
       record = await patchDeployment(id, {
         action: "archive",
-        ...(walletAddress ? { walletAddress } : {}),
+        userId: user.id,
       });
     } else {
       record = await patchDeployment(id, {
         action: "unarchive",
-        ...(walletAddress ? { walletAddress } : {}),
+        userId: user.id,
       });
     }
 
     return NextResponse.json({ success: true, deployment: record });
   } catch (error) {
-    return toDeploymentsErrorResponse(error);
+    return mapRouteError(error);
   }
 }
 
 export async function DELETE(request: Request, context: RouteContext) {
   try {
+    const user = await requireUserFromRequest(request);
     const { id } = await context.params;
     if (!id || typeof id !== "string") {
       throw new DeploymentsApiError(
@@ -134,11 +134,11 @@ export async function DELETE(request: Request, context: RouteContext) {
       );
     }
 
-    let body: DeleteBody = {};
+    // Body is optional; ownership comes from the session.
     try {
       const text = await request.text();
       if (text.trim()) {
-        body = JSON.parse(text) as DeleteBody;
+        JSON.parse(text);
       }
     } catch {
       throw new DeploymentsApiError(
@@ -148,17 +148,9 @@ export async function DELETE(request: Request, context: RouteContext) {
       );
     }
 
-    const walletAddress =
-      typeof body.walletAddress === "string"
-        ? body.walletAddress
-        : undefined;
-
-    const result = await deleteDeployment(id, {
-      ...(walletAddress ? { walletAddress } : {}),
-    });
-
+    const result = await deleteDeployment(id, { userId: user.id });
     return NextResponse.json({ success: true, id: result.id });
   } catch (error) {
-    return toDeploymentsErrorResponse(error);
+    return mapRouteError(error);
   }
 }

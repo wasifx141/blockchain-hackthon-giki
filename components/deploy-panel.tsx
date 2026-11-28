@@ -1125,7 +1125,7 @@ export function DeployPanel() {
       ownerAddress: address ?? "(connect wallet)",
       summary:
         draft?.summary?.trim() ||
-        `${artifacts.contractName} — Ownable / Pausable / ReentrancyGuard contract generated for ChainPilot.`,
+        `${artifacts.contractName} — Ownable / Pausable / ReentrancyGuard contract generated for AvaCore.`,
       estimatedGasFeeWei:
         simulation.status === "ok"
           ? simulation.estimatedFeeWei.toString()

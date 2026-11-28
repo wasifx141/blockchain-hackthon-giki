@@ -90,7 +90,7 @@ export function SettingsMcpPanel({ Panel }: SettingsMcpPanelProps) {
   const templateJson = useMemo(() => {
     const prefix = keys[0]?.keyPrefix;
     return buildCursorMcpConfigJson({
-      apiKey: prefix ? maskedApiKey(prefix) : "cp_...",
+      apiKey: prefix ? maskedApiKey(prefix) : "ac_...",
     });
   }, [keys]);
 
@@ -145,7 +145,7 @@ export function SettingsMcpPanel({ Panel }: SettingsMcpPanelProps) {
     <div className="space-y-8">
       <Panel
         title="Connect Cursor with MCP"
-        description="Describe a contract in Cursor. ChainPilot generates and compiles it, then opens an approval link. You connect a wallet in the browser and sign. ChainPilot never asks for a private key."
+        description="Describe a contract in Cursor. AvaCore generates and compiles it, then opens an approval link. You connect a wallet in the browser and sign. AvaCore never asks for a private key."
       >
         <ol className="space-y-3 text-sm leading-relaxed text-muted-foreground">
           <li className="flex gap-3">
@@ -185,7 +185,7 @@ export function SettingsMcpPanel({ Panel }: SettingsMcpPanelProps) {
               for the absolute launcher path, paste the JSON into Cursor →
               Settings → MCP, and set{" "}
               <code className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-xs">
-                CHAINPILOT_API_KEY
+                AVACORE_API_KEY
               </code>{" "}
               to the key you copied.
             </span>
@@ -215,7 +215,7 @@ export function SettingsMcpPanel({ Panel }: SettingsMcpPanelProps) {
       {freshKey ? (
         <Panel
           title="Copy this key now"
-          description="You will not be able to see it again. Paste it into Cursor as CHAINPILOT_API_KEY, then dismiss this panel."
+          description="You will not be able to see it again. Paste it into Cursor as AVACORE_API_KEY, then dismiss this panel."
           className="border-primary/35 ring-1 ring-primary/15"
         >
           <div className="space-y-5">

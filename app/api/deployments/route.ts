@@ -1,12 +1,14 @@
 /**
- * GET  /api/deployments?walletAddress=&includeArchived=
+ * GET  /api/deployments?includeArchived=
  * POST /api/deployments
  *
- * Persist / list verified deployments (Phase 7 — Neon + Prisma).
+ * Persist / list verified deployments for the authenticated user.
  */
 
 import { NextResponse } from "next/server";
 
+import { AuthError, toAuthErrorResponse } from "@/lib/auth/errors";
+import { requireUserFromRequest } from "@/lib/auth/require-user";
 import {
   createDeployment,
   listDeployments,
@@ -28,19 +30,11 @@ function parseIncludeArchived(raw: string | null): boolean {
 
 export async function GET(request: Request) {
   try {
+    const user = await requireUserFromRequest(request);
     const { searchParams } = new URL(request.url);
-    const walletAddress = searchParams.get("walletAddress");
-    if (!walletAddress) {
-      throw new DeploymentsApiError(
-        "INVALID_BODY",
-        'Query param "walletAddress" is required.',
-        400,
-        { field: "walletAddress" },
-      );
-    }
 
     const records = await listDeployments({
-      walletAddress,
+      userId: user.id,
       includeArchived: parseIncludeArchived(
         searchParams.get("includeArchived"),
       ),
@@ -51,6 +45,7 @@ export async function GET(request: Request) {
       deployments: records,
     });
   } catch (error) {
+    if (error instanceof AuthError) return toAuthErrorResponse(error);
     return toDeploymentsErrorResponse(error);
   }
 }
@@ -75,6 +70,7 @@ type PostBody = {
 
 export async function POST(request: Request) {
   try {
+    const user = await requireUserFromRequest(request);
     let body: PostBody;
     try {
       body = (await request.json()) as PostBody;
@@ -138,6 +134,7 @@ export async function POST(request: Request) {
     const simulation = normalizeSimulationModel(body.simulation);
 
     const record = await createDeployment({
+      userId: user.id,
       walletAddress: body.walletAddress,
       contractAddress: body.contractAddress,
       contractName: body.contractName,
@@ -169,6 +166,7 @@ export async function POST(request: Request) {
       { status: 201 },
     );
   } catch (error) {
+    if (error instanceof AuthError) return toAuthErrorResponse(error);
     return toDeploymentsErrorResponse(error);
   }
 }

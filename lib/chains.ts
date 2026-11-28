@@ -1,5 +1,5 @@
 /**
- * Single source of truth for ChainPilot-supported networks.
+ * Single source of truth for AvaCore-supported networks.
  * UI, wagmi, and /api/check-chain all read from this registry.
  *
  * Keep this module free of wagmi/RainbowKit imports so API routes stay lean.
@@ -218,7 +218,7 @@ export function isSupportedChain(chainId: number): boolean {
   return getSupportedChain(chainId) !== undefined;
 }
 
-/** Primary / default network for ChainPilot. */
+/** Primary / default network for AvaCore. */
 export function getDefaultChain(): SupportedChain {
   return SUPPORTED_CHAINS[0];
 }

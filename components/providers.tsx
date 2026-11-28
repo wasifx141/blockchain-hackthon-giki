@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Client-side wallet providers for ChainPilot.
+ * Client-side wallet providers for AvaCore.
  * Order matters: WagmiProvider → QueryClientProvider → RainbowKitProvider.
  */
 import {
@@ -20,7 +20,7 @@ type ProvidersProps = {
   children: ReactNode;
 };
 
-/** Matches ChainPilot gold primary (oklch ~85°) for modal contrast on dark UI. */
+/** Matches AvaCore gold primary (oklch ~85°) for modal contrast on dark UI. */
 const rainbowTheme = darkTheme({
   accentColor: "#e8c547",
   accentColorForeground: "#1a1608",

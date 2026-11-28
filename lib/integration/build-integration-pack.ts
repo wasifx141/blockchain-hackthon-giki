@@ -55,7 +55,7 @@ export function buildIntegrationPack(
   return {
     source,
     files,
-    zipBasename: `chainpilot-${base}-integration`,
+    zipBasename: `avacore-${base}-integration`,
   };
 }
 

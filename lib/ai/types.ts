@@ -1,5 +1,5 @@
 /**
- * Types for the ChainPilot AI chat / contract-generation layer (Phase 4).
+ * Types for the AvaCore AI chat / contract-generation layer (Phase 4).
  * Keep the public chat response stable — the frontend and compile pipeline depend on it.
  */
 
@@ -73,7 +73,7 @@ export type ChatResponse = {
   simulation?: SimulationModel;
   sessionId: string;
   /**
-   * When the client sent walletAddress: true if Neon history was saved,
+   * true if Neon history was saved for the authenticated user,
    * false if persistence failed (chat reply still succeeded).
    */
   historySaved?: boolean;

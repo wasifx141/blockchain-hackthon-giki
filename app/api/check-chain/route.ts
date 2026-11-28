@@ -2,13 +2,15 @@
  * POST /api/check-chain
  *
  * Placeholder for the later AI layer: validate whether a chainId is supported
- * by ChainPilot. Reads only from lib/chains.ts (single source of truth).
+ * by AvaCore. Reads only from lib/chains.ts (single source of truth).
  *
  * Body: { chainId: number }
  * Returns: { supported, message, supportedChains }
  */
 import { NextResponse } from "next/server";
 
+import { AuthError, toAuthErrorResponse } from "@/lib/auth/errors";
+import { requireUserFromRequest } from "@/lib/auth/require-user";
 import {
   formatSupportedChainsList,
   getSupportedChain,
@@ -30,6 +32,13 @@ function supportedChainsPayload() {
 }
 
 export async function POST(request: Request) {
+  try {
+    await requireUserFromRequest(request);
+  } catch (error) {
+    if (error instanceof AuthError) return toAuthErrorResponse(error);
+    throw error;
+  }
+
   let body: CheckChainBody;
 
   try {
@@ -65,7 +74,7 @@ export async function POST(request: Request) {
   if (!isSupportedChain(normalizedId)) {
     return NextResponse.json({
       supported: false,
-      message: `Chain ID ${normalizedId} is not supported by ChainPilot. Supported chains: ${formatSupportedChainsList()}.`,
+      message: `Chain ID ${normalizedId} is not supported by AvaCore. Supported chains: ${formatSupportedChainsList()}.`,
       supportedChains: chains,
     });
   }
@@ -75,7 +84,7 @@ export async function POST(request: Request) {
     // Defensive: isSupportedChain was true, but keep a safe fallback.
     return NextResponse.json({
       supported: false,
-      message: `Chain ID ${normalizedId} is not supported by ChainPilot. Supported chains: ${formatSupportedChainsList()}.`,
+      message: `Chain ID ${normalizedId} is not supported by AvaCore. Supported chains: ${formatSupportedChainsList()}.`,
       supportedChains: chains,
     });
   }

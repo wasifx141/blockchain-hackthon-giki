@@ -98,13 +98,13 @@ export function postCompileChecks(
 
   if (!functionNames.has("owner")) {
     const message =
-      "ABI is missing owner(). ChainPilot-generated contracts should inherit Ownable.";
+      "ABI is missing owner(). AvaCore-generated contracts should inherit Ownable.";
     if (mode === "strict") errors.push(message);
     else warnings.push(message);
   }
   if (!functionNames.has("pause")) {
     const message =
-      "ABI is missing pause(). ChainPilot-generated contracts should expose pause().";
+      "ABI is missing pause(). AvaCore-generated contracts should expose pause().";
     if (mode === "strict") errors.push(message);
     else warnings.push(message);
   }
@@ -132,7 +132,7 @@ export function postCompileChecks(
   if (errors.length > 0) {
     throw new PipelineError(
       "POST_CHECK_FAILED",
-      "Compiled artifact failed ChainPilot post-compile checks.",
+      "Compiled artifact failed AvaCore post-compile checks.",
       { details: errors },
     );
   }

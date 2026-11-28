@@ -1,31 +1,21 @@
-"use client";
-
-import { usePathname } from "next/navigation";
+import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 
-import { AppSidebar } from "@/components/app/app-sidebar";
-import { AppTopbar } from "@/components/app/app-topbar";
-import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { WorkspaceShell } from "@/components/app/workspace-shell";
+import { getSession } from "@/lib/auth/session";
 
 /**
- * Shared workspace chrome (sidebar + topbar) for app pages.
- * Route group `(workspace)` does not change URLs.
- * Existing panels (chat/deploy/dashboard) are preserved; only chrome is new.
+ * Workspace pages require a valid server session (defense in depth with proxy.ts).
  */
-export default function WorkspaceLayout({ children }: { children: ReactNode }) {
-  const path = usePathname();
+export default async function WorkspaceLayout({
+  children,
+}: {
+  children: ReactNode;
+}) {
+  const session = await getSession();
+  if (!session) {
+    redirect("/sign-in");
+  }
 
-  return (
-    <SidebarProvider>
-      <div className="bg-aura flex min-h-screen w-full bg-background">
-        <AppSidebar />
-        <SidebarInset className="min-w-0 bg-transparent">
-          <AppTopbar />
-          <div key={path} className="animate-fade-up flex-1">
-            {children}
-          </div>
-        </SidebarInset>
-      </div>
-    </SidebarProvider>
-  );
+  return <WorkspaceShell>{children}</WorkspaceShell>;
 }

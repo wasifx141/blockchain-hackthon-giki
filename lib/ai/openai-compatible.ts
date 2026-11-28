@@ -474,7 +474,7 @@ async function chatCompletionOnProvider(
         ))
     ) {
       console.warn(
-        `[ChainPilot AI] ${providerName}: response_format=json_object rejected; retrying without it.`,
+        `[AvaCore AI] ${providerName}: response_format=json_object rejected; retrying without it.`,
       );
       return attempt(false);
     }
@@ -540,7 +540,7 @@ export async function chatCompletion(
       );
       if (i > 0) {
         console.warn(
-          `[ChainPilot AI] succeeded via fallback "${slot.name}" (${slot.config.model}).`,
+          `[AvaCore AI] succeeded via fallback "${slot.name}" (${slot.config.model}).`,
         );
       }
       return result;
@@ -554,7 +554,7 @@ export async function chatCompletion(
       }
 
       console.warn(
-        `[ChainPilot AI] "${slot.name}" failed (${error.code}${error.status ? ` ${error.status}` : ""}): ${error.message.slice(0, 180)}. Trying fallback…`,
+        `[AvaCore AI] "${slot.name}" failed (${error.code}${error.status ? ` ${error.status}` : ""}): ${error.message.slice(0, 180)}. Trying fallback…`,
       );
     }
   }

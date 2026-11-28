@@ -25,7 +25,7 @@ export function supportedChainsSummary(): SupportedChainSummary[] {
 }
 
 /**
- * Validate that chainId is in the ChainPilot registry.
+ * Validate that chainId is in the AvaCore registry.
  * Does not throw — returns a result object for flexible callers.
  */
 export function validateChain(chainId: number): ValidateChainResult {
@@ -42,7 +42,7 @@ export function validateChain(chainId: number): ValidateChainResult {
   if (!isSupportedChain(normalizedId)) {
     return {
       supported: false,
-      message: `Chain ID ${normalizedId} is not supported by ChainPilot. Supported chains: ${formatSupportedChainsList()}.`,
+      message: `Chain ID ${normalizedId} is not supported by AvaCore. Supported chains: ${formatSupportedChainsList()}.`,
       warning: null,
     };
   }
@@ -51,7 +51,7 @@ export function validateChain(chainId: number): ValidateChainResult {
   if (!chain) {
     return {
       supported: false,
-      message: `Chain ID ${normalizedId} is not supported by ChainPilot. Supported chains: ${formatSupportedChainsList()}.`,
+      message: `Chain ID ${normalizedId} is not supported by AvaCore. Supported chains: ${formatSupportedChainsList()}.`,
       warning: null,
     };
   }

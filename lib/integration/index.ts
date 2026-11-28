@@ -1,5 +1,5 @@
 /**
- * Public surface for ChainPilot integration packs (Phase 6).
+ * Public surface for AvaCore integration packs (Phase 6).
  */
 
 export * from "@/lib/integration/types";

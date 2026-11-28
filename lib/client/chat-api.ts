@@ -1,5 +1,6 @@
 /**
  * Browser client for POST /api/chat and /api/chat/sessions.
+ * Ownership is the signed-in session (cookie); walletAddress is optional metadata.
  */
 
 import type {
@@ -41,6 +42,7 @@ export async function postChat(
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
     signal: init?.signal,
+    credentials: "same-origin",
   });
 
   let json: unknown;
@@ -67,15 +69,12 @@ export async function postChat(
 }
 
 export async function fetchChatSessions(
-  params: { walletAddress: string },
   init?: { signal?: AbortSignal },
 ): Promise<ChatSessionSummary[]> {
-  const search = new URLSearchParams({
-    walletAddress: params.walletAddress,
-  });
-  const response = await fetch(`/api/chat/sessions?${search.toString()}`, {
+  const response = await fetch(`/api/chat/sessions`, {
     method: "GET",
     signal: init?.signal,
+    credentials: "same-origin",
   });
 
   let json: unknown;
@@ -114,17 +113,15 @@ export async function fetchChatSessions(
 }
 
 export async function fetchChatSession(
-  params: { sessionId: string; walletAddress: string },
+  params: { sessionId: string },
   init?: { signal?: AbortSignal },
 ): Promise<ChatSessionDetail> {
-  const search = new URLSearchParams({
-    walletAddress: params.walletAddress,
-  });
   const response = await fetch(
-    `/api/chat/sessions/${encodeURIComponent(params.sessionId)}?${search}`,
+    `/api/chat/sessions/${encodeURIComponent(params.sessionId)}`,
     {
       method: "GET",
       signal: init?.signal,
+      credentials: "same-origin",
     },
   );
 
@@ -164,17 +161,18 @@ export async function fetchChatSession(
 }
 
 export async function createChatSessionClient(
-  params: { walletAddress: string; title?: string },
+  params?: { walletAddress?: string; title?: string },
   init?: { signal?: AbortSignal },
 ): Promise<ChatSessionSummary> {
   const response = await fetch("/api/chat/sessions", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
-      walletAddress: params.walletAddress,
-      ...(params.title ? { title: params.title } : {}),
+      ...(params?.walletAddress ? { walletAddress: params.walletAddress } : {}),
+      ...(params?.title ? { title: params.title } : {}),
     }),
     signal: init?.signal,
+    credentials: "same-origin",
   });
 
   let json: unknown;
@@ -213,17 +211,15 @@ export async function createChatSessionClient(
 }
 
 export async function deleteChatSessionClient(
-  params: { sessionId: string; walletAddress: string },
+  params: { sessionId: string },
   init?: { signal?: AbortSignal },
 ): Promise<void> {
-  const search = new URLSearchParams({
-    walletAddress: params.walletAddress,
-  });
   const response = await fetch(
-    `/api/chat/sessions/${encodeURIComponent(params.sessionId)}?${search}`,
+    `/api/chat/sessions/${encodeURIComponent(params.sessionId)}`,
     {
       method: "DELETE",
       signal: init?.signal,
+      credentials: "same-origin",
     },
   );
 

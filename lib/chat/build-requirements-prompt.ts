@@ -1,12 +1,12 @@
 /**
  * Outbound prompt for an external coding agent / LLM.
- * User copies this, gets structured requirements back, pastes into ChainPilot Chat.
+ * User copies this, gets structured requirements back, pastes into AvaCore Chat.
  */
 
 import { getSupportedChains } from "@/lib/chains";
 
 /**
- * Build a ChainPilot-aware requirements prompt.
+ * Build a AvaCore-aware requirements prompt.
  * Does not write Solidity — asks the external agent for a fixed checklist.
  */
 export function buildRequirementsPrompt(options?: {
@@ -40,13 +40,13 @@ export function buildRequirementsPrompt(options?: {
       ].join("\n");
 
   return [
-    "# Produce contract requirements for ChainPilot",
+    "# Produce contract requirements for AvaCore",
     "",
-    "I will paste your answer into **ChainPilot Chat**, which generates and deploys Solidity for me.",
+    "I will paste your answer into **AvaCore Chat**, which generates and deploys Solidity for me.",
     "Your job is **requirements only** — do **not** write Solidity, ABIs, or deploy scripts.",
     "",
     ideaBlock,
-    "## ChainPilot hard constraints (must respect)",
+    "## AvaCore hard constraints (must respect)",
     "",
     "- Single non-abstract contract; `pragma solidity ^0.8.24;`",
     "- Must inherit OpenZeppelin **Ownable**, **Pausable**, and **ReentrancyGuard** (OZ imports only)",
@@ -62,7 +62,7 @@ export function buildRequirementsPrompt(options?: {
     "Reply with **exactly** this markdown checklist, filled in. Use `TBD` only when I have not decided.",
     "",
     "```markdown",
-    "## ChainPilot contract requirements",
+    "## AvaCore contract requirements",
     "",
     "- **Purpose:** …",
     "- **Contract type / standard:** (e.g. tip jar, ERC-20, ERC-721, splitter, vesting) …",
@@ -77,6 +77,6 @@ export function buildRequirementsPrompt(options?: {
     "```",
     "",
     "After the checklist, add at most 3 clarifying questions **only** for fields still marked TBD.",
-    "If every field is filled, say: `Requirements complete — ready for ChainPilot.` and stop.",
+    "If every field is filled, say: `Requirements complete — ready for AvaCore.` and stop.",
   ].join("\n");
 }

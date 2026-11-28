@@ -1,9 +1,9 @@
 /**
- * Tool handlers. They call the ChainPilot app and return the envelope.
+ * Tool handlers. They call the AvaCore app and return the envelope.
  * A thrown error becomes the generic message — never a stack trace.
  */
 
-import type { ChainpilotClient } from "./client.js";
+import type { AvacoreClient } from "./client.js";
 import { emptyRequest, unexpected } from "./copy.js";
 import type { McpEnvelope } from "./types.js";
 
@@ -24,7 +24,7 @@ function guard(run: () => Promise<McpEnvelope>): Promise<McpEnvelope> {
     console.error(
       JSON.stringify({
         ts: new Date().toISOString(),
-        scope: "chainpilot-mcp",
+        scope: "avacore-mcp",
         code: name,
       }),
     );
@@ -32,12 +32,12 @@ function guard(run: () => Promise<McpEnvelope>): Promise<McpEnvelope> {
   });
 }
 
-export function listSupportedChains(client: ChainpilotClient): Promise<McpEnvelope> {
+export function listSupportedChains(client: AvacoreClient): Promise<McpEnvelope> {
   return guard(() => client.listChains());
 }
 
 export function generateContract(
-  client: ChainpilotClient,
+  client: AvacoreClient,
   args: GenerateArgs,
 ): Promise<McpEnvelope> {
   return guard(async () => {
@@ -52,7 +52,7 @@ export function generateContract(
 }
 
 export function compileContract(
-  client: ChainpilotClient,
+  client: AvacoreClient,
   sessionId: string | undefined,
 ): Promise<McpEnvelope> {
   return guard(async () => {
@@ -70,7 +70,7 @@ export function compileContract(
 }
 
 export function prepareDeployment(
-  client: ChainpilotClient,
+  client: AvacoreClient,
   sessionId: string | undefined,
 ): Promise<McpEnvelope> {
   return guard(async () => {
@@ -96,7 +96,7 @@ export type ConfirmDeployArgs = {
 };
 
 export function confirmAndDeploy(
-  client: ChainpilotClient,
+  client: AvacoreClient,
   args: ConfirmDeployArgs,
 ): Promise<McpEnvelope> {
   return guard(async () => {
@@ -120,7 +120,7 @@ export function confirmAndDeploy(
 }
 
 export function getDeploymentStatus(
-  client: ChainpilotClient,
+  client: AvacoreClient,
   sessionId: string | undefined,
 ): Promise<McpEnvelope> {
   return guard(async () => {
@@ -138,7 +138,7 @@ export function getDeploymentStatus(
 }
 
 export function getIntegrationPack(
-  client: ChainpilotClient,
+  client: AvacoreClient,
   sessionId: string | undefined,
 ): Promise<McpEnvelope> {
   return guard(async () => {
@@ -173,7 +173,7 @@ function walkthroughSteps(value: unknown): WalkthroughStep[] {
 }
 
 export function explainContract(
-  client: ChainpilotClient,
+  client: AvacoreClient,
   sessionId: string | undefined,
 ): Promise<McpEnvelope> {
   return guard(async () => {

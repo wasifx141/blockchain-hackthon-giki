@@ -1,10 +1,14 @@
 /**
- * GET  /api/chat/sessions?walletAddress=
- * POST /api/chat/sessions  { walletAddress, title? }
+ * GET  /api/chat/sessions
+ * POST /api/chat/sessions  { title?, walletAddress? }
+ *
+ * Scoped to the authenticated user.
  */
 
 import { NextResponse } from "next/server";
 
+import { AuthError, toAuthErrorResponse } from "@/lib/auth/errors";
+import { requireUserFromRequest } from "@/lib/auth/require-user";
 import {
   createChatSession,
   listChatSessions,
@@ -16,20 +20,11 @@ import {
 
 export async function GET(request: Request) {
   try {
-    const { searchParams } = new URL(request.url);
-    const walletAddress = searchParams.get("walletAddress");
-    if (!walletAddress) {
-      throw new DeploymentsApiError(
-        "INVALID_BODY",
-        'Query param "walletAddress" is required.',
-        400,
-        { field: "walletAddress" },
-      );
-    }
-
-    const sessions = await listChatSessions({ walletAddress });
+    const user = await requireUserFromRequest(request);
+    const sessions = await listChatSessions({ userId: user.id });
     return NextResponse.json({ success: true, sessions });
   } catch (error) {
+    if (error instanceof AuthError) return toAuthErrorResponse(error);
     return toDeploymentsErrorResponse(error);
   }
 }
@@ -41,6 +36,7 @@ type PostBody = {
 
 export async function POST(request: Request) {
   try {
+    const user = await requireUserFromRequest(request);
     let body: PostBody;
     try {
       body = (await request.json()) as PostBody;
@@ -48,22 +44,17 @@ export async function POST(request: Request) {
       throw new DeploymentsApiError("INVALID_BODY", "Invalid JSON body.", 400);
     }
 
-    if (typeof body.walletAddress !== "string") {
-      throw new DeploymentsApiError(
-        "INVALID_BODY",
-        'Field "walletAddress" must be a string.',
-        400,
-        { field: "walletAddress" },
-      );
-    }
-
     const session = await createChatSession({
-      walletAddress: body.walletAddress,
+      userId: user.id,
+      ...(typeof body.walletAddress === "string"
+        ? { walletAddress: body.walletAddress }
+        : {}),
       ...(typeof body.title === "string" ? { title: body.title } : {}),
     });
 
     return NextResponse.json({ success: true, session }, { status: 201 });
   } catch (error) {
+    if (error instanceof AuthError) return toAuthErrorResponse(error);
     return toDeploymentsErrorResponse(error);
   }
 }

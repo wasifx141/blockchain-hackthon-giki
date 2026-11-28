@@ -64,7 +64,7 @@ const URL = "http://localhost:3000/deploy?prep=token";
 assertPair("app unreachable", appUnreachable("http://127.0.0.1:9"), {
   status: "failed",
   userMessage:
-    "ChainPilot isn’t reachable at http://127.0.0.1:9. Start it with npm run dev, then try this again.",
+    "AvaCore isn’t reachable at http://127.0.0.1:9. Start it with npm run dev, then try this again.",
   nextStep: "Retry the same tool call after the app is up.",
 });
 
@@ -96,7 +96,7 @@ assertPair(
 assertPair("unsupported chain", unsupportedChain(SESSION), {
   status: "needs_input",
   userMessage:
-    "ChainPilot can’t deploy there. Choose one: Avalanche Fuji (43113, testnet), Ethereum Sepolia (11155111, testnet), Base Sepolia (84532, testnet), or Avalanche C-Chain (43114, mainnet, real AVAX).",
+    "AvaCore can’t deploy there. Choose one: Avalanche Fuji (43113, testnet), Ethereum Sepolia (11155111, testnet), Base Sepolia (84532, testnet), or Avalanche C-Chain (43114, mainnet, real AVAX).",
   nextStep:
     "Ask them to pick one and call generate_contract with the same sessionId.",
 });
@@ -176,17 +176,17 @@ assertPair("approval conflict", approvalConflict(SESSION), {
 assertPair("unexpected", unexpected(), {
   status: "failed",
   userMessage:
-    "Something went wrong on the ChainPilot server. Nothing was deployed. Try the same step again.",
+    "Something went wrong on the AvaCore server. Nothing was deployed. Try the same step again.",
   nextStep: "Retry once. If it fails again, stop and tell the user.",
 });
 
-const minted = keyCreated("cp_Ab12Cd");
+const minted = keyCreated("ac_Ab12Cd");
 assertPair("key created once", minted, {
   status: "ok",
   userMessage:
-    "Copy this API key now. You will not be able to see it again. It starts with cp_Ab12Cd.",
+    "Copy this API key now. You will not be able to see it again. It starts with ac_Ab12Cd.",
   nextStep:
-    "Put the key in the Cursor MCP config as CHAINPILOT_API_KEY. Do not paste it into the chat.",
+    "Put the key in the Cursor MCP config as AVACORE_API_KEY. Do not paste it into the chat.",
 });
 
 console.log("\nAll MCP catalog assertions passed.");

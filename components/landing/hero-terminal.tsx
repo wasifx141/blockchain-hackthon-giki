@@ -39,7 +39,7 @@ export function HeroTerminal() {
       <div className="overflow-hidden rounded-3xl border border-ink-border bg-ink text-ink-foreground shadow-elevated">
         <div className="flex items-center justify-between border-b border-ink-border px-6 py-3.5">
           <span className="font-mono text-[11px] text-ink-muted">
-            chainpilot · session 0412
+            avacore · session 0412
           </span>
           <span className="flex items-center gap-2 font-mono text-[11px] text-ink-muted">
             <span className="size-1.5 rounded-full bg-success" /> live

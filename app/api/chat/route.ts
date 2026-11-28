@@ -21,6 +21,8 @@ import {
   type ChatCompileError,
   type ChatRequest,
 } from "@/lib/ai";
+import { AuthError, toAuthErrorResponse } from "@/lib/auth/errors";
+import { requireUserFromRequest } from "@/lib/auth/require-user";
 import {
   hydrateMemoryStoreFromDb,
   persistChatTurn,
@@ -135,6 +137,14 @@ function parseCompileError(value: unknown): ChatCompileError | undefined {
 }
 
 export async function POST(request: Request) {
+  let user;
+  try {
+    user = await requireUserFromRequest(request);
+  } catch (error) {
+    if (error instanceof AuthError) return toAuthErrorResponse(error);
+    throw error;
+  }
+
   let body: ChatBody;
 
   try {
@@ -191,63 +201,59 @@ export async function POST(request: Request) {
   }
 
   try {
-    if (walletAddress) {
-      await hydrateMemoryStoreFromDb({
-        sessionId: body.sessionId.trim(),
-        walletAddress,
-      });
-    }
+    await hydrateMemoryStoreFromDb({
+      sessionId: body.sessionId.trim(),
+      userId: user.id,
+    });
 
     const result = await runChat(input);
 
-    let historySaved: boolean | undefined;
-    if (walletAddress) {
-      historySaved = false;
-      try {
-        await persistChatTurn({
-          sessionId: result.sessionId,
-          walletAddress,
-          userMessage: body.message.trim(),
-          assistantMessage: result.message,
-          lastContract:
-            result.readyToCompile &&
-            result.contractSource &&
-            result.contractName &&
-            result.chainId !== undefined
-              ? {
-                  contractSource: result.contractSource,
-                  contractName: result.contractName,
-                  chainId: result.chainId,
-                  ...(result.summary ? { summary: result.summary } : {}),
-                  ...(result.simulation
-                    ? { simulation: result.simulation }
-                    : {}),
-                }
-              : null,
-          // Always rewrite from the client transcript when priorMessages is sent
-          // (edit/retry, or full sync while wallet is connected).
-          ...(priorMessages !== undefined ? { priorMessages } : {}),
-          ...(dropLastContract ? { dropLastContract: true } : {}),
-        });
-        historySaved = true;
-      } catch (persistError) {
-        // Chat answer already succeeded — log persistence failures, don't fail the turn.
-        if (persistError instanceof DeploymentsApiError) {
-          console.error(
-            "[POST /api/chat] persist failed:",
-            persistError.code,
-            persistError.message,
-          );
-        } else {
-          console.error("[POST /api/chat] persist unexpected error:", persistError);
-        }
+    let historySaved = false;
+    try {
+      await persistChatTurn({
+        sessionId: result.sessionId,
+        userId: user.id,
+        ...(walletAddress ? { walletAddress } : {}),
+        userMessage: body.message.trim(),
+        assistantMessage: result.message,
+        lastContract:
+          result.readyToCompile &&
+          result.contractSource &&
+          result.contractName &&
+          result.chainId !== undefined
+            ? {
+                contractSource: result.contractSource,
+                contractName: result.contractName,
+                chainId: result.chainId,
+                ...(result.summary ? { summary: result.summary } : {}),
+                ...(result.simulation
+                  ? { simulation: result.simulation }
+                  : {}),
+              }
+            : null,
+        // Always rewrite from the client transcript when priorMessages is sent
+        // (edit/retry, or full sync).
+        ...(priorMessages !== undefined ? { priorMessages } : {}),
+        ...(dropLastContract ? { dropLastContract: true } : {}),
+      });
+      historySaved = true;
+    } catch (persistError) {
+      // Chat answer already succeeded — log persistence failures, don't fail the turn.
+      if (persistError instanceof DeploymentsApiError) {
+        console.error(
+          "[POST /api/chat] persist failed:",
+          persistError.code,
+          persistError.message,
+        );
+      } else {
+        console.error("[POST /api/chat] persist unexpected error:", persistError);
       }
     }
 
     return NextResponse.json(
       {
         ...result,
-        ...(historySaved !== undefined ? { historySaved } : {}),
+        historySaved,
       },
       { status: 200 },
     );

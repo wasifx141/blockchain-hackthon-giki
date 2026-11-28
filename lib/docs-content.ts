@@ -55,11 +55,11 @@ export const docs: DocPage[] = [
     section: "Getting started",
     title: "Introduction",
     updated: "Nov 28, 2026",
-    lead: "ChainPilot turns a plain-English description into audited Solidity, simulates it, and deploys it from your own wallet.",
+    lead: "AvaCore turns a plain-English description into audited Solidity, simulates it, and deploys it from your own wallet.",
     blocks: [
       {
         t: "p",
-        text: "ChainPilot is built for founders, designers, and developers who need a real smart contract without maintaining a Solidity toolchain. You describe what you want; ChainPilot composes it from audited OpenZeppelin building blocks, explains every function, and walks you through deployment.",
+        text: "AvaCore is built for founders, designers, and developers who need a real smart contract without maintaining a Solidity toolchain. You describe what you want; AvaCore composes it from audited OpenZeppelin building blocks, explains every function, and walks you through deployment.",
       },
       { t: "h2", id: "what-you-get", text: "What you get" },
       {
@@ -75,7 +75,7 @@ export const docs: DocPage[] = [
       { t: "h2", id: "non-custodial", text: "Non-custodial by design" },
       {
         t: "p",
-        text: "ChainPilot never holds your private keys. Every deployment and admin action is signed in your own wallet, and the contract’s owner is the address you choose. You pay gas; we never custody funds.",
+        text: "AvaCore never holds your private keys. Every deployment and admin action is signed in your own wallet, and the contract’s owner is the address you choose. You pay gas; we never custody funds.",
       },
       {
         t: "note",
@@ -85,16 +85,80 @@ export const docs: DocPage[] = [
     ],
   },
   {
+    slug: "authentication",
+    section: "Getting started",
+    title: "Authentication",
+    updated: "Nov 28, 2026",
+    lead: "Email one-time codes keep chats, deployments, and MCP keys private to your account. Wallet connect stays separate for signing.",
+    blocks: [
+      {
+        t: "p",
+        text: "AvaCore uses passwordless email OTP (via Resend). There is no Google/GitHub login and no password to remember. Sign up, sign in, and recover access all use a 6-digit code that expires in about 10 minutes and can only be used once.",
+      },
+      { t: "h2", id: "flows", text: "Flows" },
+      {
+        t: "steps",
+        items: [
+          "Sign up — enter email → receive code → verify → session cookie is set.",
+          "Sign in — enter email → receive code → verify → session cookie is set.",
+          "Recover access — same OTP path when you need a fresh session (there is no password to reset).",
+          "Sign out — clears the httpOnly session cookie and revokes the server session.",
+        ],
+      },
+      { t: "h2", id: "privacy", text: "What stays private" },
+      {
+        t: "list",
+        items: [
+          "Chat history and sessions",
+          "Deployment registry rows",
+          "MCP API keys (and prep sessions owned by those keys)",
+        ],
+      },
+      {
+        t: "note",
+        tone: "tip",
+        text: "Your browser wallet is still required to deploy and pay gas. Connecting a wallet does not log you in; signing in does not replace the wallet.",
+      },
+      { t: "h2", id: "env", text: "Environment setup" },
+      {
+        t: "table",
+        head: ["Variable", "Purpose"],
+        rows: [
+          ["RESEND_API_KEY", "Send verification and recovery emails"],
+          ["AUTH_EMAIL_FROM", "From address (dev: onboarding@resend.dev)"],
+          ["AUTH_SECRET", "Peppers OTP and session hashes (openssl rand -base64 32)"],
+          ["AUTH_CODE_TTL_MINUTES", "Optional OTP lifetime (default 10)"],
+          ["AUTH_SESSION_DAYS", "Optional session lifetime (default 30)"],
+        ],
+      },
+      {
+        t: "note",
+        tone: "warn",
+        text: "For production, verify a sending domain in the Resend dashboard and set AUTH_EMAIL_FROM to an address on that domain. The test sender only works for limited development use.",
+      },
+      { t: "h2", id: "protect", text: "Protected surfaces" },
+      {
+        t: "p",
+        text: "Dashboard, chat, deploy, deployments, settings, and related APIs require a valid session. Landing, docs, and sign-in/up/recover stay public. MCP tool routes authenticate with your Bearer API key (which is owned by your user).",
+      },
+    ],
+  },
+  {
     slug: "quickstart",
     section: "Getting started",
     title: "Quickstart",
     updated: "Nov 28, 2026",
-    lead: "Connect your wallet, fund a testnet, and deploy your first contract in minutes.",
+    lead: "Sign in, connect your wallet, fund a testnet, and deploy your first contract in minutes.",
     blocks: [
       {
         t: "note",
         tone: "info",
-        text: "You will Connect wallet → Approve the connection → Switch to the correct network → Sign the deploy. ChainPilot never stores your keys; your wallet signs and pays gas.",
+        text: "First sign in with email OTP (see [Authentication](/docs/authentication)). Then: Connect wallet → Approve → Switch network → Sign the deploy. AvaCore never stores your keys; your wallet signs and pays gas.",
+      },
+      { t: "h2", id: "sign-in", text: "0. Sign in" },
+      {
+        t: "p",
+        text: "Open Sign up or Sign in, enter your email, and verify the one-time code. Chats, deployments, and MCP keys are stored under that account.",
       },
       { t: "h2", id: "connect", text: "1. Connect your wallet" },
       {
@@ -122,7 +186,7 @@ export const docs: DocPage[] = [
       { t: "h2", id: "funds", text: "3. Get testnet funds" },
       {
         t: "p",
-        text: "You need a small amount of native gas token on that testnet. Use a faucet, then return to ChainPilot. Full links live on [Wallet & networks](/docs/wallet-setup) and [Supported networks](/docs/networks).",
+        text: "You need a small amount of native gas token on that testnet. Use a faucet, then return to AvaCore. Full links live on [Wallet & networks](/docs/wallet-setup) and [Supported networks](/docs/networks).",
       },
       {
         t: "list",
@@ -145,7 +209,7 @@ export const docs: DocPage[] = [
       { t: "h2", id: "review", text: "5. Review the code" },
       {
         t: "p",
-        text: "ChainPilot returns the Solidity source with a safety summary. Ask follow-up questions or request changes in the same conversation.",
+        text: "AvaCore returns the Solidity source with a safety summary. Ask follow-up questions or request changes in the same conversation.",
       },
       { t: "h2", id: "deploy", text: "6. Deploy" },
       {
@@ -168,7 +232,7 @@ export const docs: DocPage[] = [
     blocks: [
       {
         t: "p",
-        text: "ChainPilot is non-custodial. Your browser wallet (via RainbowKit / wagmi) signs every deployment and pays gas. We never see or store private keys.",
+        text: "AvaCore is non-custodial. Your browser wallet (via RainbowKit / wagmi) signs every deployment and pays gas. We never see or store private keys.",
       },
       { t: "h2", id: "connect-wallet", text: "Connect wallet" },
       {
@@ -217,7 +281,7 @@ export const docs: DocPage[] = [
       { t: "h2", id: "faucets", text: "Get testnet funds" },
       {
         t: "p",
-        text: "Fund the same address you connect in ChainPilot. Faucets are free but rate-limited; try an alternate if one is dry.",
+        text: "Fund the same address you connect in AvaCore. Faucets are free but rate-limited; try an alternate if one is dry.",
       },
       {
         t: "h2",
@@ -260,7 +324,7 @@ export const docs: DocPage[] = [
       { t: "h2", id: "gas", text: "Who pays gas?" },
       {
         t: "p",
-        text: "You do. ChainPilot estimates gas before you sign; the wallet popup shows the fee. Rejecting the prompt cancels the deploy — nothing is sent on-chain.",
+        text: "You do. AvaCore estimates gas before you sign; the wallet popup shows the fee. Rejecting the prompt cancels the deploy — nothing is sent on-chain.",
       },
       {
         t: "note",
@@ -274,11 +338,11 @@ export const docs: DocPage[] = [
     section: "Core concepts",
     title: "How generation works",
     updated: "Nov 20, 2026",
-    lead: "Why ChainPilot composes contracts from templates instead of writing them freehand.",
+    lead: "Why AvaCore composes contracts from templates instead of writing them freehand.",
     blocks: [
       {
         t: "p",
-        text: "Freely generated Solidity is a liability: small mistakes can lock funds forever. ChainPilot maps your description onto a catalog of audited templates and only configures parameters and extensions.",
+        text: "Freely generated Solidity is a liability: small mistakes can lock funds forever. AvaCore maps your description onto a catalog of audited templates and only configures parameters and extensions.",
       },
       {
         t: "table",
@@ -338,7 +402,7 @@ export const docs: DocPage[] = [
     blocks: [
       {
         t: "p",
-        text: "When ChainPilot generates a contract, the AI also returns a walkthrough model stored with your draft and deployment. The Simulation page animates that model — real function names, balances, and pause/withdraw behavior for your contract — not a generic demo.",
+        text: "When AvaCore generates a contract, the AI also returns a walkthrough model stored with your draft and deployment. The Simulation page animates that model — real function names, balances, and pause/withdraw behavior for your contract — not a generic demo.",
       },
       {
         t: "list",
@@ -398,7 +462,7 @@ export const docs: DocPage[] = [
       { t: "h2", id: "gas", text: "Gas and fees" },
       {
         t: "p",
-        text: "You pay network gas from your wallet. ChainPilot shows an estimate before you sign. Testnet gas is free from faucets; mainnet uses real funds after you acknowledge risk.",
+        text: "You pay network gas from your wallet. AvaCore shows an estimate before you sign. Testnet gas is free from faucets; mainnet uses real funds after you acknowledge risk.",
       },
       {
         t: "note",
@@ -458,7 +522,7 @@ export const docs: DocPage[] = [
       {
         t: "note",
         tone: "info",
-        text: "Fund the same address you connect in ChainPilot. If one faucet is empty, try another from the list.",
+        text: "Fund the same address you connect in AvaCore. If one faucet is empty, try another from the list.",
       },
     ],
   },
@@ -469,12 +533,12 @@ export const docs: DocPage[] = [
     updated: "Nov 21, 2026",
     lead: "Call your deployed contract from any TypeScript app with full types.",
     blocks: [
-      { t: "code", lang: "bash", code: "npm install @chainpilot/sdk viem" },
+      { t: "code", lang: "bash", code: "npm install @avacore/sdk viem" },
       {
         t: "code",
         lang: "ts",
         file: "orbit.ts",
-        code: 'import { createClient } from "@chainpilot/sdk";\nimport { orbit } from "./generated/orbit";\n\nconst client = createClient({ chain: "base" });\nconst balance = await client.read(orbit.balanceOf, ["0x7aF3…19bE"]);\nconsole.log(balance); // 1000000n',
+        code: 'import { createClient } from "@avacore/sdk";\nimport { orbit } from "./generated/orbit";\n\nconst client = createClient({ chain: "base" });\nconst balance = await client.read(orbit.balanceOf, ["0x7aF3…19bE"]);\nconsole.log(balance); // 1000000n',
       },
     ],
   },
@@ -489,12 +553,12 @@ export const docs: DocPage[] = [
         t: "code",
         lang: "tsx",
         file: "MintButton.tsx",
-        code: 'import { useWrite } from "@chainpilot/react";\nimport { lumenPass } from "./generated/lumen-pass";\n\nexport function MintButton() {\n  const { write, isPending } = useWrite(lumenPass.mint);\n  return <button onClick={() => write({ value: 20000000000000000n })}>\n    {isPending ? "Minting…" : "Mint pass"}\n  </button>;\n}',
+        code: 'import { useWrite } from "@avacore/react";\nimport { lumenPass } from "./generated/lumen-pass";\n\nexport function MintButton() {\n  const { write, isPending } = useWrite(lumenPass.mint);\n  return <button onClick={() => write({ value: 20000000000000000n })}>\n    {isPending ? "Minting…" : "Mint pass"}\n  </button>;\n}',
       },
       {
         t: "note",
         tone: "info",
-        text: "Hooks work with any wagmi-compatible wallet connector. Connect a wallet in your app the same way you do in ChainPilot.",
+        text: "Hooks work with any wagmi-compatible wallet connector. Connect a wallet in your app the same way you do in AvaCore.",
       },
     ],
   },
@@ -503,12 +567,12 @@ export const docs: DocPage[] = [
     section: "Integrate",
     title: "Connect MCP",
     updated: "Nov 28, 2026",
-    lead: "Connect Cursor to ChainPilot. Describe a contract, confirm in chat, and deploy without leaving Cursor (server PRIVATE_KEY). Browser wallet links stay optional.",
+    lead: "Connect Cursor to AvaCore. Describe a contract, confirm in chat, and deploy without leaving Cursor (server PRIVATE_KEY). Browser wallet links stay optional.",
     blocks: [
       {
         t: "note",
         tone: "tip",
-        text: "ChainPilot never asks for a private key. The MCP prepares the contract; your wallet signs in the browser on the approval page.",
+        text: "AvaCore never asks for a private key. The MCP prepares the contract; your wallet signs in the browser on the approval page.",
       },
       { t: "h2", id: "setup", text: "One-time setup" },
       {
@@ -516,9 +580,9 @@ export const docs: DocPage[] = [
         items: [
           "From the repo root, run `npm install --prefix mcp`.",
           "Start the app with `npm run dev`.",
-          "Open [Settings → MCP](/settings?tab=mcp), generate an API key, and copy it immediately. You will not be able to see it again.",
+          "Sign in to AvaCore, open [Settings → MCP](/settings?tab=mcp), generate an API key, and copy it immediately. You will not be able to see it again. Keys belong to your account only.",
           "Run `npm run mcp:config` to print the Cursor JSON with the absolute launcher path for this machine.",
-          "In Cursor → Settings → MCP, add the server and set `CHAINPILOT_API_KEY` to the key you copied. Reload the server.",
+          "In Cursor → Settings → MCP, add the server and set `AVACORE_API_KEY` to the key you copied. Reload the server.",
         ],
       },
       {
@@ -529,13 +593,13 @@ export const docs: DocPage[] = [
       { t: "h2", id: "cursor-json", text: "Cursor config" },
       {
         t: "p",
-        text: "Stdio is the path for local Cursor. The launcher uses an absolute path, so Cursor’s working directory does not matter. Replace `cp_...` with your key. Prefer the JSON from `npm run mcp:config` so the launcher path matches your machine.",
+        text: "Stdio is the path for local Cursor. The launcher uses an absolute path, so Cursor’s working directory does not matter. Replace `ac_...` with your key. Prefer the JSON from `npm run mcp:config` so the launcher path matches your machine.",
       },
       {
         t: "code",
         lang: "json",
         file: "mcp.json",
-        code: '{\n  "mcpServers": {\n    "chainpilot": {\n      "command": "node",\n      "args": [\n        "/absolute/path/to/blockchain-hackthon-giki/mcp/bin/chainpilot-mcp.mjs"\n      ],\n      "env": {\n        "CHAINPILOT_BASE_URL": "http://localhost:3000",\n        "CHAINPILOT_API_KEY": "cp_...",\n        "CHAINPILOT_PUBLIC_URL": "http://localhost:3000"\n      }\n    }\n  }\n}',
+        code: '{\n  "mcpServers": {\n    "avacore": {\n      "command": "node",\n      "args": [\n        "/absolute/path/to/blockchain-hackthon-giki/mcp/bin/avacore-mcp.mjs"\n      ],\n      "env": {\n        "AVACORE_BASE_URL": "http://localhost:3000",\n        "AVACORE_API_KEY": "ac_...",\n        "AVACORE_PUBLIC_URL": "http://localhost:3000"\n      }\n    }\n  }\n}',
       },
       { t: "h2", id: "example", text: "Example in Cursor" },
       {
@@ -547,7 +611,7 @@ export const docs: DocPage[] = [
         items: [
           "Cursor calls `generate_contract`. If a detail is missing, it asks you, then calls `generate_contract` again with the same `sessionId`.",
           "It calls `compile_contract`, shows a short summary, and asks you to reply yes in chat.",
-          "After you agree, it calls `confirm_and_deploy` (uses ChainPilot’s server `PRIVATE_KEY`). No browser required.",
+          "After you agree, it calls `confirm_and_deploy` (uses AvaCore’s server `PRIVATE_KEY`). No browser required.",
           "It calls `get_integration_pack`. `prepare_deployment` is only a fallback for a wallet UI link.",
         ],
       },
@@ -555,7 +619,7 @@ export const docs: DocPage[] = [
       {
         t: "list",
         items: [
-          "App unreachable: start ChainPilot with `npm run dev`, then retry the same tool call.",
+          "App unreachable: start AvaCore with `npm run dev`, then retry the same tool call.",
           "Unsupported chain: choose Avalanche Fuji (43113, testnet), Ethereum Sepolia (11155111, testnet), Base Sepolia (84532, testnet), or Avalanche C-Chain (43114, mainnet, real AVAX).",
           "Compile failed once: the MCP can regenerate once with that error attached.",
           "Compile failed again: tell Cursor what to change. It will not retry the same error again.",
@@ -574,23 +638,28 @@ export const docs: DocPage[] = [
     slug: "api",
     section: "Reference",
     title: "REST API",
-    updated: "Nov 19, 2026",
-    lead: "Manage deployments programmatically.",
+    updated: "Nov 28, 2026",
+    lead: "Browser APIs require a signed-in session cookie. MCP tools use a Bearer API key.",
     blocks: [
       {
         t: "table",
         head: ["Method", "Endpoint", "Description"],
         rows: [
-          ["GET", "/api/deployments", "List deployments for a wallet"],
-          ["GET", "/api/deployments/:id", "Get one deployment (includes simulation when stored)"],
-          ["POST", "/api/chat", "Generate a contract + optional simulation model"],
-          ["POST", "/api/deployments", "Persist a verified deployment"],
+          ["POST", "/api/auth/request-code", "Send email OTP (signup | signin | recovery)"],
+          ["POST", "/api/auth/verify-code", "Verify OTP and set session cookie"],
+          ["POST", "/api/auth/logout", "Revoke session and clear cookie"],
+          ["GET", "/api/auth/me", "Current authenticated user"],
+          ["GET", "/api/deployments", "List deployments for the signed-in user"],
+          ["GET", "/api/deployments/:id", "Get one owned deployment"],
+          ["POST", "/api/chat", "Generate a contract (history scoped to user)"],
+          ["POST", "/api/deployments", "Persist a verified deployment for the user"],
+          ["GET/POST", "/api/mcp/keys", "List or mint MCP keys for the signed-in user"],
         ],
       },
       {
-        t: "code",
-        lang: "bash",
-        code: 'curl https://api.chainpilot.dev/v1/deployments \\\n  -H "Authorization: Bearer $CHAINPILOT_KEY"',
+        t: "note",
+        tone: "info",
+        text: "Private browser routes use the httpOnly `ac_session` cookie. MCP Cursor tools use `Authorization: Bearer ac_…` instead.",
       },
     ],
   },
@@ -604,7 +673,17 @@ export const docs: DocPage[] = [
       { t: "h2", id: "own", text: "Who owns the contract?" },
       {
         t: "p",
-        text: "You do. The deployer and owner is the wallet you sign with. ChainPilot has no admin rights.",
+        text: "You do. The deployer and owner is the wallet you sign with. AvaCore has no admin rights.",
+      },
+      { t: "h2", id: "auth-vs-wallet", text: "Is email login the same as my wallet?" },
+      {
+        t: "p",
+        text: "No. Email OTP authenticates your AvaCore account (chats, registry, MCP keys). The wallet only signs on-chain transactions. See [Authentication](/docs/authentication).",
+      },
+      { t: "h2", id: "forgot-password", text: "I forgot my password — how do I get back in?" },
+      {
+        t: "p",
+        text: "There is no password. Open Recover access (or Sign in) and request a new email code.",
       },
       { t: "h2", id: "wallet-connected", text: "What if I see “Wallet not connected”?" },
       {
@@ -619,7 +698,7 @@ export const docs: DocPage[] = [
       { t: "h2", id: "who-pays-gas", text: "Who pays gas?" },
       {
         t: "p",
-        text: "You do — from the connected wallet. ChainPilot estimates fees before you sign; rejecting the popup cancels the transaction.",
+        text: "You do — from the connected wallet. AvaCore estimates fees before you sign; rejecting the popup cancels the transaction.",
       },
       { t: "h2", id: "testnet-funds", text: "How do I get testnet funds?" },
       {

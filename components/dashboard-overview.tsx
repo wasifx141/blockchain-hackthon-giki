@@ -69,7 +69,7 @@ export function DashboardOverview() {
   return (
     <div className="mx-auto max-w-7xl space-y-11 p-6 md:p-11">
       <PageHeader
-        eyebrow="ChainPilot · Overview"
+        eyebrow="AvaCore · Overview"
         title={greeting}
         description={`Stats for ${chainCaption}. Manage pause, packs, and cross-chain convert below.`}
         actions={

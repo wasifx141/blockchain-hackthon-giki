@@ -92,7 +92,7 @@ export function LandingPage() {
               className="animate-fade-up mt-10 max-w-md text-lg leading-relaxed text-muted-foreground"
               style={{ animationDelay: "120ms" }}
             >
-              ChainPilot turns a conversation into audited Solidity and deploys
+              AvaCore turns a conversation into audited Solidity and deploys
               it from{" "}
               <span className="text-foreground">your own wallet</span>. No
               toolchain. No guesswork. No custody.
@@ -332,7 +332,7 @@ export function LandingPage() {
         <div className="mx-auto grid max-w-7xl gap-8 px-6 py-14 md:grid-cols-[1fr_auto_auto] md:items-center md:px-11">
           <Logo />
           <p className="eyebrow">
-            © 2026 ChainPilot Labs · Non-custodial by design
+            © 2026 AvaCore Labs · Non-custodial by design
           </p>
           <div className="flex gap-7 text-sm text-muted-foreground">
             <Link href="/docs" className="hover:text-foreground">

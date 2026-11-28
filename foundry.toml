@@ -1,4 +1,4 @@
-# Foundry config for ChainPilot Phase 1
+# Foundry config for AvaCore Phase 1
 # Contracts live in contracts/ (not the default src/) so Next.js can own app/.
 
 [profile.default]

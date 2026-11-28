@@ -14,14 +14,14 @@ export function buildWirePrompt(source: IntegrationPackSource): string {
     : `chain ID ${source.chainId}`;
   const summary =
     source.summary?.trim() ||
-    `${source.contractName} is an Ownable + Pausable + ReentrancyGuard contract deployed via ChainPilot.`;
+    `${source.contractName} is an Ownable + Pausable + ReentrancyGuard contract deployed via AvaCore.`;
 
   const abiPreview = JSON.stringify(source.abi, null, 2);
 
   return [
-    `# Integrate ChainPilot contract: ${source.contractName}`,
+    `# Integrate AvaCore contract: ${source.contractName}`,
     "",
-    "I deployed a smart contract with ChainPilot. Please integrate it into my existing app using **viem** and/or **wagmi**. Do not introduce a custodial server key — users sign with their own wallet.",
+    "I deployed a smart contract with AvaCore. Please integrate it into my existing app using **viem** and/or **wagmi**. Do not introduce a custodial server key — users sign with their own wallet.",
     "",
     "## Deployment",
     "",

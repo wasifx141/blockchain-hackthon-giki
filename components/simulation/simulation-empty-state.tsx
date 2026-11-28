@@ -23,7 +23,7 @@ const COPY: Record<
   },
   not_found: {
     title: "Deployment not found",
-    body: "That deployment id isn’t in ChainPilot. Check the link, or open Simulation from a deployment on your dashboard.",
+    body: "That deployment id isn’t in AvaCore. Check the link, or open Simulation from a deployment on your dashboard.",
   },
   error: {
     title: "Couldn’t load simulation",

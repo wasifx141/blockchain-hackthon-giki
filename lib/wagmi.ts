@@ -1,5 +1,5 @@
 /**
- * RainbowKit + wagmi config for ChainPilot.
+ * RainbowKit + wagmi config for AvaCore.
  * Chains and RPCs come from lib/chains.ts (single source of truth).
  * Browser reads go through /api/rpc so public Fuji rate limits are handled server-side.
  */
@@ -32,7 +32,7 @@ const walletConnectProjectId =
 
 if (!configuredProjectId && process.env.NODE_ENV === "development") {
   console.warn(
-    "[ChainPilot] NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID is unset; " +
+    "[AvaCore] NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID is unset; " +
       "using Reown's public localhost projectId. " +
       "Get your own at https://dashboard.reown.com for production.",
   );
@@ -93,7 +93,7 @@ function toWagmiChain(entry: SupportedChain): Chain {
 function getWagmiChains(): [Chain, ...Chain[]] {
   const chains = getSupportedChains().map(toWagmiChain);
   if (chains.length === 0) {
-    throw new Error("ChainPilot requires at least one supported chain");
+    throw new Error("AvaCore requires at least one supported chain");
   }
   return chains as [Chain, ...Chain[]];
 }
@@ -120,7 +120,7 @@ const transports = Object.fromEntries(
 ) as Record<(typeof wagmiChains)[number]["id"], ReturnType<typeof transportForChain>>;
 
 export const config = getDefaultConfig({
-  appName: "ChainPilot",
+  appName: "AvaCore",
   projectId: walletConnectProjectId,
   chains: wagmiChains,
   transports,

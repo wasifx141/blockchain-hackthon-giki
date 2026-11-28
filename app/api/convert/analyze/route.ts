@@ -7,6 +7,8 @@
 
 import { NextResponse } from "next/server";
 
+import { AuthError, toAuthErrorResponse } from "@/lib/auth/errors";
+import { requireUserFromRequest } from "@/lib/auth/require-user";
 import { analyzeConvertSource } from "@/lib/conversion/analyze";
 
 type AnalyzeBody = {
@@ -16,6 +18,13 @@ type AnalyzeBody = {
 };
 
 export async function POST(request: Request) {
+  try {
+    await requireUserFromRequest(request);
+  } catch (error) {
+    if (error instanceof AuthError) return toAuthErrorResponse(error);
+    throw error;
+  }
+
   let body: AnalyzeBody;
   try {
     body = (await request.json()) as AnalyzeBody;

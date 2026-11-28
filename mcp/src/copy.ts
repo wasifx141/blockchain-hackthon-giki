@@ -1,5 +1,5 @@
 /**
- * Messages the MCP process owns when it cannot reach ChainPilot.
+ * Messages the MCP process owns when it cannot reach AvaCore.
  * The app owns the rest and returns them on the envelope.
  */
 
@@ -9,7 +9,7 @@ export function unreachable(url: string): McpEnvelope {
   return {
     ok: false,
     status: "failed",
-    userMessage: `ChainPilot isn’t reachable at ${url}. Start it with npm run dev, then try this again.`,
+    userMessage: `AvaCore isn’t reachable at ${url}. Start it with npm run dev, then try this again.`,
     nextStep: "Retry the same tool call after the app is up.",
   };
 }
@@ -29,7 +29,7 @@ export function missingApiKey(): McpEnvelope {
     ok: false,
     status: "failed",
     userMessage:
-      "CHAINPILOT_API_KEY is not set. Generate a key in ChainPilot Settings, on the MCP tab, and put it in the Cursor MCP config.",
+      "AVACORE_API_KEY is not set. Generate a key in AvaCore Settings, on the MCP tab, and put it in the Cursor MCP config.",
     nextStep: "Stop. Do not guess a key.",
   };
 }
@@ -39,7 +39,7 @@ export function unexpected(): McpEnvelope {
     ok: false,
     status: "failed",
     userMessage:
-      "Something went wrong on the ChainPilot server. Nothing was deployed. Try the same step again.",
+      "Something went wrong on the AvaCore server. Nothing was deployed. Try the same step again.",
     nextStep: "Retry once. If it fails again, stop and tell the user.",
   };
 }

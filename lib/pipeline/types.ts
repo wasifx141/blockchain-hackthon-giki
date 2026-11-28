@@ -1,5 +1,5 @@
 /**
- * Shared types for the ChainPilot compile / deployment-prep pipeline.
+ * Shared types for the AvaCore compile / deployment-prep pipeline.
  * Keep these stable — the AI layer and deploy UI will consume them.
  */
 

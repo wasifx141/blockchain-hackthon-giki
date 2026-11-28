@@ -15,7 +15,7 @@ export default function DocsLayout({ children }: { children: ReactNode }) {
       <header className="sticky top-0 z-30 border-b border-border/70 bg-background/90 md:bg-background/55 md:backdrop-blur-2xl">
         <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-5 sm:gap-4 md:px-10">
           <DocsMobileNav query={query} onQueryChange={setQuery} />
-          <Link href="/" aria-label="ChainPilot home" className="shrink-0">
+          <Link href="/" aria-label="AvaCore home" className="shrink-0">
             <Logo />
           </Link>
           <span className="hidden h-5 w-px bg-border/80 sm:block" aria-hidden />

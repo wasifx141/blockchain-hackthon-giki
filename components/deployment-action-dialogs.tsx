@@ -35,7 +35,7 @@ export function DeploymentArchiveDialog({
     <div className="flex flex-col gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-950 dark:text-amber-100">
       <p className="font-medium">Archive this deployment?</p>
       <p className="leading-6">
-        Archiving only hides it in ChainPilot. The contract remains on-chain
+        Archiving only hides it in AvaCore. The contract remains on-chain
         forever and can still hold funds.
       </p>
       <BalanceNote
@@ -50,7 +50,7 @@ export function DeploymentArchiveDialog({
           className="mt-0.5 h-4 w-4"
         />
         <span>
-          I understand archive only hides this row in ChainPilot and does not
+          I understand archive only hides this row in AvaCore and does not
           delete the on-chain contract.
         </span>
       </label>
@@ -98,10 +98,10 @@ export function DeploymentDeleteDialog({
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
       <p className="font-medium text-foreground">
-        Remove from ChainPilot registry?
+        Remove from AvaCore registry?
       </p>
       <p className="leading-6 text-muted-foreground">
-        This deletes the deployment record from ChainPilot history. The on-chain
+        This deletes the deployment record from AvaCore history. The on-chain
         contract is unchanged and cannot be destroyed from here.
       </p>
       <BalanceNote
@@ -116,7 +116,7 @@ export function DeploymentDeleteDialog({
           className="mt-0.5 h-4 w-4"
         />
         <span>
-          I understand this only removes the ChainPilot registry row, not the
+          I understand this only removes the AvaCore registry row, not the
           on-chain contract.
         </span>
       </label>

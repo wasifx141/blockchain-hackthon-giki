@@ -3,9 +3,9 @@
  */
 
 export const MCP_LAUNCHER_PATH_PLACEHOLDER =
-  "/absolute/path/to/blockchain-hackthon-giki/mcp/bin/chainpilot-mcp.mjs";
+  "/absolute/path/to/blockchain-hackthon-giki/mcp/bin/avacore-mcp.mjs";
 
-export const MCP_API_KEY_PLACEHOLDER = "cp_...";
+export const MCP_API_KEY_PLACEHOLDER = "ac_...";
 
 export type CursorMcpConfigInput = {
   apiKey: string;
@@ -22,13 +22,13 @@ export function buildCursorMcpConfigObject(input: CursorMcpConfigInput) {
     input.launcherPath?.trim() || MCP_LAUNCHER_PATH_PLACEHOLDER;
   return {
     mcpServers: {
-      chainpilot: {
+      avacore: {
         command: "node",
         args: [launcherPath],
         env: {
-          CHAINPILOT_BASE_URL: baseUrl,
-          CHAINPILOT_API_KEY: input.apiKey,
-          CHAINPILOT_PUBLIC_URL: publicUrl,
+          AVACORE_BASE_URL: baseUrl,
+          AVACORE_API_KEY: input.apiKey,
+          AVACORE_PUBLIC_URL: publicUrl,
         },
       },
     },

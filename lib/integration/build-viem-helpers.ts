@@ -134,7 +134,7 @@ export async function write_${toSafeIdent(fn.name)}(walletClient: WalletClient, 
     .join("\n\n");
 
   return `/**
- * ChainPilot viem helpers for ${source.contractName}
+ * AvaCore viem helpers for ${source.contractName}
  *
  * Network: ${chainName} (chain ID ${source.chainId})
  * Address: ${source.address}
@@ -162,7 +162,7 @@ export const CONTRACT_ADDRESS = "${source.address}" as const;
 export const CONTRACT_CHAIN_ID = ${source.chainId} as const;
 export const CONTRACT_NAME = "${source.contractName}" as const;
 
-/** Full ABI from ChainPilot compile/deploy. */
+/** Full ABI from AvaCore compile/deploy. */
 export const contractAbi = ${abiLiteral} as const satisfies Abi;
 
 /**

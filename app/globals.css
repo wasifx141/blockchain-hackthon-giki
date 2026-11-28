@@ -1,5 +1,5 @@
 /*
- * ChainPilot global styles (Tailwind v4 + Lovable design tokens).
+ * AvaCore global styles (Tailwind v4 + Lovable design tokens).
  *
  * - Keep @import "tailwindcss" (Next/Turbopack). Do NOT use Lovable's
  *   `@import "tailwindcss" source(none)` / `@source` Vite-only directives.
@@ -12,7 +12,7 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * Design system: oklch tokens on shadcn variables + ChainPilot custom tokens.
+ * Design system: oklch tokens on shadcn variables + AvaCore custom tokens.
  * :root = dark default (black & gold soft-glass). .light overrides for light mode.
  */
 
@@ -76,7 +76,7 @@
   --color-sidebar-ring: var(--sidebar-ring);
 }
 
-/* Dark is the default theme (matches Lovable ChainPilot). */
+/* Dark is the default theme (matches Lovable AvaCore). */
 :root {
   color-scheme: dark;
   --radius: 0.875rem;

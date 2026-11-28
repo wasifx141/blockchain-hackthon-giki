@@ -15,7 +15,7 @@ export function Logo({ className, hideText }: { className?: string; hideText?: b
   return (
     <span className={cn("inline-flex items-center gap-3.5", className)}>
       <LogoMark />
-      {!hideText && <span className="text-[15px] font-semibold tracking-tight text-foreground">ChainPilot</span>}
+      {!hideText && <span className="text-[15px] font-semibold tracking-tight text-foreground">AvaCore</span>}
     </span>
   );
 }

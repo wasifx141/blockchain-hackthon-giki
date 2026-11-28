@@ -1,5 +1,5 @@
 /**
- * Smoke test for the ChainPilot MCP tools.
+ * Smoke test for the AvaCore MCP tools.
  * Uses a fake app. Does not call a live model.
  *
  * Usage: node mcp/scripts/smoke.mjs
@@ -13,9 +13,9 @@ import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 
-import { createHttpClient, type ChainpilotClient, type GenerateInput } from "../src/client.js";
+import { createHttpClient, type AvacoreClient, type GenerateInput } from "../src/client.js";
 import { rejectedApiKey, unreachable } from "../src/copy.js";
-import { createChainpilotServer } from "../src/server.js";
+import { createAvacoreServer } from "../src/server.js";
 import {
   compileContract,
   confirmAndDeploy,
@@ -27,7 +27,7 @@ import {
 import type { McpEnvelope } from "../src/types.js";
 
 const UNSUPPORTED =
-  "ChainPilot can’t deploy there. Choose one: Avalanche Fuji (43113, testnet), Ethereum Sepolia (11155111, testnet), Base Sepolia (84532, testnet), or Avalanche C-Chain (43114, mainnet, real AVAX).";
+  "AvaCore can’t deploy there. Choose one: Avalanche Fuji (43113, testnet), Ethereum Sepolia (11155111, testnet), Base Sepolia (84532, testnet), or Avalanche C-Chain (43114, mainnet, real AVAX).";
 const COMPILE_RETRY =
   "Call generate_contract once with the same sessionId and retryCompile: true.";
 const COMPILE_STOP = "Wait for the user. Do not call generate with retryCompile.";
@@ -54,14 +54,14 @@ function envelope(partial: Omit<McpEnvelope, "ok"> & { ok?: boolean }): McpEnvel
   return { ok: partial.status === "ok", ...partial };
 }
 
-class FakeClient implements ChainpilotClient {
+class FakeClient implements AvacoreClient {
   readonly generateCalls: GenerateInput[] = [];
 
   listChains(): Promise<McpEnvelope> {
     return Promise.resolve(
       envelope({
         status: "ok",
-        userMessage: "ChainPilot can prepare a deployment on Fuji.",
+        userMessage: "AvaCore can prepare a deployment on Fuji.",
         nextStep: "If the user has not chosen a network, ask them to pick one, then call generate_contract.",
         data: { chains: [{ id: 43113, name: "Avalanche Fuji Testnet", isTestnet: true }] },
       }),
@@ -271,7 +271,7 @@ class FakeClient implements ChainpilotClient {
   }
 }
 
-class BrokenClient implements ChainpilotClient {
+class BrokenClient implements AvacoreClient {
   constructor(private readonly body: McpEnvelope) {}
   listChains(): Promise<McpEnvelope> {
     return Promise.resolve(this.body);
@@ -455,7 +455,7 @@ async function testExplain(fake: FakeClient): Promise<void> {
 async function testHttpClient(): Promise<void> {
   const down = await createHttpClient({
     baseUrl: "http://127.0.0.1:9",
-    apiKey: "cp_smoke_not_a_real_key",
+    apiKey: "ac_smoke_not_a_real_key",
   }).listChains();
   assert(
     down.userMessage.includes("isn’t reachable at http://127.0.0.1:9"),
@@ -474,7 +474,7 @@ async function testHttpClient(): Promise<void> {
   try {
     const rejected = await createHttpClient({
       baseUrl: `http://127.0.0.1:${address.port}`,
-      apiKey: "cp_smoke_not_a_real_key",
+      apiKey: "ac_smoke_not_a_real_key",
     }).listChains();
     assert(rejected.userMessage.includes("API key was rejected"), "the HTTP client surfaces a 401");
     assert(rejected.nextStep.includes("Do not guess a key"), "the HTTP client keeps the 401 next step");
@@ -487,9 +487,9 @@ async function testHttpClient(): Promise<void> {
 
 async function testProtocol(fake: FakeClient): Promise<void> {
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  const server = createChainpilotServer(fake);
+  const server = createAvacoreServer(fake);
   await server.connect(serverTransport);
-  const client = new Client({ name: "chainpilot-smoke", version: "0.0.1" });
+  const client = new Client({ name: "avacore-smoke", version: "0.0.1" });
   await client.connect(clientTransport);
   try {
     const listed = await client.listTools();
@@ -517,14 +517,14 @@ async function testProtocol(fake: FakeClient): Promise<void> {
 }
 
 function testStdioLauncher(): Promise<void> {
-  const launcher = join(dirname(fileURLToPath(import.meta.url)), "..", "bin", "chainpilot-mcp.mjs");
+  const launcher = join(dirname(fileURLToPath(import.meta.url)), "..", "bin", "avacore-mcp.mjs");
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [launcher], {
       stdio: ["pipe", "pipe", "pipe"],
       env: {
         ...process.env,
-        CHAINPILOT_API_KEY: "cp_smoke_not_a_real_key",
-        CHAINPILOT_BASE_URL: "http://127.0.0.1:9",
+        AVACORE_API_KEY: "ac_smoke_not_a_real_key",
+        AVACORE_BASE_URL: "http://127.0.0.1:9",
       },
     });
     let stdout = "";
@@ -538,10 +538,10 @@ function testStdioLauncher(): Promise<void> {
     child.stderr.setEncoding("utf8");
     child.stdout.on("data", (chunk: string) => {
       stdout += chunk;
-      if (!stdout.includes("chainpilot") && !stdout.includes("protocolVersion")) return;
+      if (!stdout.includes("avacore") && !stdout.includes("protocolVersion")) return;
       clearTimeout(timer);
       child.kill("SIGTERM");
-      if (stdout.includes("cp_smoke_not_a_real_key")) {
+      if (stdout.includes("ac_smoke_not_a_real_key")) {
         reject(new Error("stdio launcher leaked the API key on stdout"));
         return;
       }
@@ -563,7 +563,7 @@ function testStdioLauncher(): Promise<void> {
         params: {
           protocolVersion: "2024-11-05",
           capabilities: {},
-          clientInfo: { name: "chainpilot-smoke", version: "0.0.1" },
+          clientInfo: { name: "avacore-smoke", version: "0.0.1" },
         },
       })}\n`,
     );
@@ -571,7 +571,7 @@ function testStdioLauncher(): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  console.log("ChainPilot MCP smoke test");
+  console.log("AvaCore MCP smoke test");
   const fake = new FakeClient();
   await testHappyPath(fake);
   await testFailures(fake);

@@ -5,7 +5,7 @@
 
 import type { ChatResponse } from "@/lib/ai/types";
 
-export const CHAT_TRANSCRIPT_STORAGE_KEY = "chainpilot.chatTranscript.v1";
+export const CHAT_TRANSCRIPT_STORAGE_KEY = "avacore.chatTranscript.v1";
 
 export type ChatUiMessage = {
   id: string;

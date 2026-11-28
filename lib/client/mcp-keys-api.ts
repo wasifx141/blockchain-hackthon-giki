@@ -64,7 +64,10 @@ export async function fetchMcpKeys(): Promise<
   { ok: true; keys: McpKeySummary[] } | { ok: false; message: string }
 > {
   try {
-    const response = await fetch("/api/mcp/keys", { cache: "no-store" });
+    const response = await fetch("/api/mcp/keys", {
+      cache: "no-store",
+      credentials: "same-origin",
+    });
     const body = await readEnvelope(response);
     if (!response.ok || body.ok !== true) {
       return {
@@ -84,7 +87,7 @@ export async function fetchMcpKeys(): Promise<
   } catch {
     return {
       ok: false,
-      message: "Could not reach ChainPilot to load MCP keys.",
+      message: "Could not reach AvaCore to load MCP keys.",
     };
   }
 }
@@ -97,6 +100,7 @@ export async function mintMcpKey(label = "Cursor"): Promise<
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ label }),
+      credentials: "same-origin",
     });
     const body = await readEnvelope(response);
     if (!response.ok || body.ok !== true) {
@@ -123,7 +127,7 @@ export async function mintMcpKey(label = "Cursor"): Promise<
       lastUsedAt: null,
     });
     const apiKey = typeof row.apiKey === "string" ? row.apiKey.trim() : "";
-    if (!summary || !apiKey.startsWith("cp_")) {
+    if (!summary || !apiKey.startsWith("ac_")) {
       return { ok: false, message: "The server did not return an API key." };
     }
     return {
@@ -137,7 +141,7 @@ export async function mintMcpKey(label = "Cursor"): Promise<
   } catch {
     return {
       ok: false,
-      message: "Could not reach ChainPilot to create an API key.",
+      message: "Could not reach AvaCore to create an API key.",
     };
   }
 }
@@ -148,6 +152,7 @@ export async function revokeMcpKey(
   try {
     const response = await fetch(`/api/mcp/keys/${encodeURIComponent(id)}`, {
       method: "DELETE",
+      credentials: "same-origin",
     });
     const body = await readEnvelope(response);
     if (!response.ok || body.ok !== true) {
@@ -160,13 +165,13 @@ export async function revokeMcpKey(
       ok: true,
       message: messageFrom(
         body,
-        "This API key is revoked. It can no longer call ChainPilot.",
+        "This API key is revoked. It can no longer call AvaCore.",
       ),
     };
   } catch {
     return {
       ok: false,
-      message: "Could not reach ChainPilot to revoke that API key.",
+      message: "Could not reach AvaCore to revoke that API key.",
     };
   }
 }

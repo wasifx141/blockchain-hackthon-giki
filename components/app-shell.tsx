@@ -34,7 +34,7 @@ export function AppShell({ children, phaseLabel }: AppShellProps) {
               href="/"
               className="text-lg font-semibold tracking-tight text-foreground"
             >
-              ChainPilot
+              AvaCore
             </Link>
             {phaseLabel ? (
               <p className="text-xs text-muted-foreground">{phaseLabel}</p>

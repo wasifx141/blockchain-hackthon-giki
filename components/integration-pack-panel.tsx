@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Copy / download UI for the ChainPilot integration pack.
+ * Copy / download UI for the AvaCore integration pack.
  */
 import { useMemo, useState } from "react";
 

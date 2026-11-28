@@ -80,7 +80,7 @@ export async function loadPreparedDraft(token: string): Promise<PrepLoadResult> 
     return {
       ok: false,
       message:
-        "ChainPilot couldn’t load this approval link. Ask Cursor for a fresh one.",
+        "AvaCore couldn’t load this approval link. Ask Cursor for a fresh one.",
     };
   }
 }

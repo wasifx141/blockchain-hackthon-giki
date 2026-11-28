@@ -1,5 +1,5 @@
 /**
- * HTTP client for the ChainPilot app. Tool handlers never throw for a down
+ * HTTP client for the AvaCore app. Tool handlers never throw for a down
  * app or a rejected key — they return a plain-language envelope.
  */
 
@@ -19,7 +19,7 @@ export type ConfirmDeployInput = {
   constructorArgs?: string[];
 };
 
-export interface ChainpilotClient {
+export interface AvacoreClient {
   listChains(): Promise<McpEnvelope>;
   generate(input: GenerateInput): Promise<McpEnvelope>;
   compile(sessionId: string): Promise<McpEnvelope>;
@@ -41,7 +41,7 @@ export type HttpClientOptions = {
   apiKey?: string;
 };
 
-export function createHttpClient(options: HttpClientOptions): ChainpilotClient {
+export function createHttpClient(options: HttpClientOptions): AvacoreClient {
   const baseUrl = options.baseUrl.replace(/\/+$/, "");
   const apiKey = options.apiKey?.trim() || undefined;
 
@@ -128,14 +128,19 @@ export function createHttpClient(options: HttpClientOptions): ChainpilotClient {
   };
 }
 
+/**
+ * Base URL comes from AVACORE_BASE_URL. On Vercel, that value is injected
+ * by the mcp → app service binding — do not set it yourself for the mcp service.
+ * Locally it still defaults to http://localhost:3000.
+ */
 export function createHttpClientFromEnv(
   overrides: Partial<HttpClientOptions> = {},
-): ChainpilotClient {
+): AvacoreClient {
   return createHttpClient({
     baseUrl:
       overrides.baseUrl?.trim() ||
-      process.env.CHAINPILOT_BASE_URL?.trim() ||
+      process.env.AVACORE_BASE_URL?.trim() ||
       "http://localhost:3000",
-    apiKey: overrides.apiKey ?? process.env.CHAINPILOT_API_KEY,
+    apiKey: overrides.apiKey ?? process.env.AVACORE_API_KEY,
   });
 }

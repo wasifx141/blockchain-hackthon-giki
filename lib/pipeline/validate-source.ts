@@ -251,7 +251,7 @@ export function validateSource(
     );
   } else if (mode === "pasted" && !pragmaCompilableBy0824(normalizedSource)) {
     errors.push(
-      "pragma solidity does not include 0.8.24, which is the compiler ChainPilot uses. Fix in chat can bump it to ^0.8.24.",
+      "pragma solidity does not include 0.8.24, which is the compiler AvaCore uses. Fix in chat can bump it to ^0.8.24.",
     );
   }
 
@@ -393,7 +393,7 @@ export function assertValidSource(
   if (!result.valid) {
     throw new PipelineError(
       "VALIDATION_FAILED",
-      "Solidity source failed ChainPilot validation.",
+      "Solidity source failed AvaCore validation.",
       { details: result.errors },
     );
   }

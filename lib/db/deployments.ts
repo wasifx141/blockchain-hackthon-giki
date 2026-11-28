@@ -50,6 +50,9 @@ export function normalizeTxHash(value: string): string {
 const DECIMAL_BIGINT_RE = /^(0|[1-9]\d*)$/;
 
 export type CreateDeploymentInput = {
+  /** Authenticated account that owns this registry row. */
+  userId: string;
+  /** On-chain deployer / owner address (metadata). */
   walletAddress: string;
   contractAddress: string;
   contractName: string;
@@ -97,7 +100,7 @@ function normalizeOptionalDecimalBigInt(
 }
 
 export type ListDeploymentsInput = {
-  walletAddress: string;
+  userId: string;
   includeArchived?: boolean;
 };
 
@@ -107,8 +110,8 @@ export type PatchDeploymentAction =
   | { action: "setStatus"; status: "active" | "paused" };
 
 export type PatchDeploymentInput = PatchDeploymentAction & {
-  /** Optional ownership check (case-insensitive). */
-  walletAddress?: string;
+  /** Required ownership check — authenticated user id. */
+  userId: string;
 };
 
 function toDeployedAt(value: number | string | undefined): Date {
@@ -136,9 +139,23 @@ function rowToRecord(row: Deployment): DeploymentRecord {
   return mapDeploymentRow(row);
 }
 
+function assertUserId(userId: string): string {
+  const trimmed = userId.trim();
+  if (!UUID_RE.test(trimmed)) {
+    throw new DeploymentsApiError(
+      "INVALID_BODY",
+      "Invalid userId: expected a UUID.",
+      400,
+      { field: "userId" },
+    );
+  }
+  return trimmed.toLowerCase();
+}
+
 export async function createDeployment(
   input: CreateDeploymentInput,
 ): Promise<DeploymentRecord> {
+  const userId = assertUserId(input.userId);
   const walletAddress = normalizeAddress(input.walletAddress, "walletAddress");
   const contractAddress = normalizeAddress(
     input.contractAddress,
@@ -187,7 +204,8 @@ export async function createDeployment(
   );
   const feeWei = normalizeOptionalDecimalBigInt(input.feeWei, "feeWei");
 
-  const data: Prisma.DeploymentCreateInput = {
+  const data: Prisma.DeploymentUncheckedCreateInput = {
+    userId,
     walletAddress,
     contractAddress,
     contractName,
@@ -248,6 +266,14 @@ export async function createDeployment(
 
     if (!existing) {
       throw error;
+    }
+
+    if (existing.userId !== userId) {
+      throw new DeploymentsApiError(
+        "FORBIDDEN",
+        "A deployment with this chainId and contractAddress belongs to another user.",
+        403,
+      );
     }
 
     if (
@@ -330,11 +356,11 @@ function isUniqueViolation(error: unknown): boolean {
 export async function listDeployments(
   input: ListDeploymentsInput,
 ): Promise<DeploymentRecord[]> {
-  const walletAddress = normalizeAddress(input.walletAddress, "walletAddress");
+  const userId = assertUserId(input.userId);
   const includeArchived = Boolean(input.includeArchived);
 
   const where: Prisma.DeploymentWhereInput = {
-    walletAddress,
+    userId,
   };
   if (!includeArchived) {
     where.status = { not: DeploymentStatus.archived };
@@ -355,10 +381,7 @@ export async function getDeploymentById(
   return db.deployment.findUnique({ where: { id } });
 }
 
-/** App-facing GET-by-id (validates UUID, maps to DeploymentRecord). */
-export async function getDeploymentRecord(
-  id: string,
-): Promise<DeploymentRecord> {
+function assertDeploymentId(id: string): string {
   const trimmed = id.trim();
   if (!UUID_RE.test(trimmed)) {
     throw new DeploymentsApiError(
@@ -368,8 +391,18 @@ export async function getDeploymentRecord(
       { field: "id" },
     );
   }
-  const row = await getDeploymentById(trimmed.toLowerCase());
-  if (!row) {
+  return trimmed.toLowerCase();
+}
+
+/** App-facing GET-by-id (validates UUID + user ownership). */
+export async function getDeploymentRecord(
+  id: string,
+  userId: string,
+): Promise<DeploymentRecord> {
+  const deploymentId = assertDeploymentId(id);
+  const ownerId = assertUserId(userId);
+  const row = await getDeploymentById(deploymentId);
+  if (!row || row.userId !== ownerId) {
     throw new DeploymentsApiError(
       "NOT_FOUND",
       "Deployment not found.",
@@ -379,28 +412,29 @@ export async function getDeploymentRecord(
   return rowToRecord(row);
 }
 
+/**
+ * Internal lookup by id + owner (MCP / prep flows).
+ * Prefer getDeploymentRecord from HTTP handlers.
+ */
+export async function getOwnedDeploymentRecord(
+  id: string,
+  userId: string,
+): Promise<DeploymentRecord> {
+  return getDeploymentRecord(id, userId);
+}
+
 export async function patchDeployment(
   id: string,
   input: PatchDeploymentInput,
 ): Promise<DeploymentRecord> {
+  const userId = assertUserId(input.userId);
   const existing = await getDeploymentById(id);
-  if (!existing) {
+  if (!existing || existing.userId !== userId) {
     throw new DeploymentsApiError(
       "NOT_FOUND",
       "Deployment not found.",
       404,
     );
-  }
-
-  if (input.walletAddress) {
-    const wallet = normalizeAddress(input.walletAddress, "walletAddress");
-    if (existing.walletAddress !== wallet) {
-      throw new DeploymentsApiError(
-        "FORBIDDEN",
-        "Wallet does not own this deployment.",
-        403,
-      );
-    }
   }
 
   let data: Prisma.DeploymentUpdateInput;
@@ -458,36 +492,26 @@ export async function patchDeployment(
 }
 
 export type DeleteDeploymentInput = {
-  /** Optional ownership check (case-insensitive). */
-  walletAddress?: string;
+  /** Required ownership check — authenticated user id. */
+  userId: string;
 };
 
 /**
- * Hard-delete a deployment row from the ChainPilot registry.
+ * Hard-delete a deployment row from the AvaCore registry.
  * Does not touch the on-chain contract.
  */
 export async function deleteDeployment(
   id: string,
-  input: DeleteDeploymentInput = {},
+  input: DeleteDeploymentInput,
 ): Promise<{ id: string }> {
+  const userId = assertUserId(input.userId);
   const existing = await getDeploymentById(id);
-  if (!existing) {
+  if (!existing || existing.userId !== userId) {
     throw new DeploymentsApiError(
       "NOT_FOUND",
       "Deployment not found.",
       404,
     );
-  }
-
-  if (input.walletAddress) {
-    const wallet = normalizeAddress(input.walletAddress, "walletAddress");
-    if (existing.walletAddress !== wallet) {
-      throw new DeploymentsApiError(
-        "FORBIDDEN",
-        "Wallet does not own this deployment.",
-        403,
-      );
-    }
   }
 
   const db = getDb();

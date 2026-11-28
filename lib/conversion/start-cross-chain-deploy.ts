@@ -56,7 +56,7 @@ export function startCrossChainDeploy(
       ok: false,
       error: {
         code: "UNSUPPORTED_SOURCE_CHAIN",
-        message: `Source chain ${record.chainId} is not supported by ChainPilot.`,
+        message: `Source chain ${record.chainId} is not supported by AvaCore.`,
       },
     };
   }
@@ -66,7 +66,7 @@ export function startCrossChainDeploy(
       ok: false,
       error: {
         code: "UNSUPPORTED_TARGET_CHAIN",
-        message: `Target chain ${targetChainId} is not supported by ChainPilot.`,
+        message: `Target chain ${targetChainId} is not supported by AvaCore.`,
       },
     };
   }

@@ -151,7 +151,6 @@ export function useDeploymentActions({
       const result = await patchDeploymentApi(record.id, {
         action: "setStatus",
         status: action === "pause" ? "paused" : "active",
-        walletAddress,
       });
 
       if (cancelled) {
@@ -180,7 +179,6 @@ export function useDeploymentActions({
     writeConfirmed,
     pendingAction,
     record.id,
-    walletAddress,
     resetWrite,
     refetchPaused,
     onChanged,
@@ -273,7 +271,6 @@ export function useDeploymentActions({
     setPatchBusy(true);
     const result = await patchDeploymentApi(record.id, {
       action: "archive",
-      walletAddress,
     });
     setPatchBusy(false);
 
@@ -285,14 +282,13 @@ export function useDeploymentActions({
     closeArchive();
     onChanged();
     return true;
-  }, [archiveAck, record.id, walletAddress, closeArchive, onChanged]);
+  }, [archiveAck, record.id, closeArchive, onChanged]);
 
   const unarchive = useCallback(async (): Promise<boolean> => {
     setActionError(null);
     setPatchBusy(true);
     const result = await patchDeploymentApi(record.id, {
       action: "unarchive",
-      walletAddress,
     });
     setPatchBusy(false);
 
@@ -303,7 +299,7 @@ export function useDeploymentActions({
 
     onChanged();
     return true;
-  }, [record.id, walletAddress, onChanged]);
+  }, [record.id, onChanged]);
 
   const confirmDelete = useCallback(async (): Promise<boolean> => {
     if (!deleteAck) {
@@ -311,7 +307,7 @@ export function useDeploymentActions({
     }
     setActionError(null);
     setPatchBusy(true);
-    const result = await deleteDeploymentApi(record.id, { walletAddress });
+    const result = await deleteDeploymentApi(record.id);
     setPatchBusy(false);
 
     if (!result.success) {
@@ -322,7 +318,7 @@ export function useDeploymentActions({
     closeDelete();
     onChanged();
     return true;
-  }, [deleteAck, record.id, walletAddress, closeDelete, onChanged]);
+  }, [deleteAck, record.id, closeDelete, onChanged]);
 
   const busy = isWriting || isConfirming || patchBusy;
   const canControl =

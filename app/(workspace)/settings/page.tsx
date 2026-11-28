@@ -35,11 +35,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { getSupportedChain, isSupportedChain } from "@/lib/chains";
-import {
-  clearDummyAuthSession,
-  getDummyAuthSession,
-  setDummyAuthSession,
-} from "@/lib/dummy-auth";
+import { fetchAuthMe, logoutAuth } from "@/lib/client/auth-api";
 import { shortAddress } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -79,14 +75,7 @@ function Panel({
   );
 }
 
-function initialsFromName(name: string, email: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length >= 2) {
-    return `${parts[0]![0] ?? ""}${parts[1]![0] ?? ""}`.toUpperCase();
-  }
-  if (parts.length === 1 && parts[0]!.length > 0) {
-    return parts[0]!.slice(0, 2).toUpperCase();
-  }
+function initialsFromEmail(email: string): string {
   if (email.trim().length > 0) {
     return email.trim().slice(0, 2).toUpperCase();
   }
@@ -111,25 +100,27 @@ function SettingsPageContent() {
   const chainId = useChainId();
   const { disconnect, isPending: isDisconnecting } = useDisconnect();
 
-  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [hydrated, setHydrated] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [disconnectOpen, setDisconnectOpen] = useState(false);
 
   useEffect(() => {
-    const session = getDummyAuthSession();
-    if (session) {
-      setName(session.name ?? "");
-      setEmail(session.email ?? "");
-    }
-    setHydrated(true);
+    let cancelled = false;
+    void (async () => {
+      const result = await fetchAuthMe();
+      if (cancelled) return;
+      if (result.ok) {
+        setEmail(result.user.email);
+      }
+      setHydrated(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const initials = useMemo(
-    () => initialsFromName(name, email),
-    [name, email],
-  );
+  const initials = useMemo(() => initialsFromEmail(email), [email]);
 
   const currentChain = getSupportedChain(chainId);
   const chainLabel = currentChain
@@ -152,28 +143,18 @@ function SettingsPageContent() {
     router.replace(qs ? `/settings?${qs}` : "/settings", { scroll: false });
   };
 
-  const saveProfile = () => {
-    const trimmedEmail = email.trim();
-    if (!/^\S+@\S+\.\S+$/.test(trimmedEmail)) {
-      toast.error("Enter a valid email address.");
+  const signOut = async () => {
+    if (signingOut) return;
+    setSigningOut(true);
+    const result = await logoutAuth();
+    setSigningOut(false);
+    if (!result.ok) {
+      toast.error(result.error.message);
       return;
     }
-    setSaving(true);
-    const existing = getDummyAuthSession();
-    setDummyAuthSession({
-      email: trimmedEmail,
-      name: name.trim() || undefined,
-      signedInAt: existing?.signedInAt ?? new Date().toISOString(),
-    });
-    toast.success("Profile saved");
-    setSaving(false);
-  };
-
-  const deleteAccount = () => {
-    // TODO: Gate behind email verification before permanent delete
-    clearDummyAuthSession();
-    toast.success("Account cleared");
+    toast.success("Signed out");
     router.push("/sign-in");
+    router.refresh();
   };
 
   const confirmDisconnect = () => {
@@ -206,72 +187,50 @@ function SettingsPageContent() {
 
         <TabsContent value="profile" className="space-y-8">
           <Panel
-            title="Profile"
-            description="How you appear across ChainPilot. Email verification for changes and account deletion will arrive in a later update."
-            footer={
-              <Button
-                className="shadow-button"
-                onClick={saveProfile}
-                disabled={!hydrated || saving}
-              >
-                {saving ? "Saving…" : "Save changes"}
-              </Button>
-            }
+            title="Account"
+            description="Signed in with email. Wallet connection is separate and used only for on-chain signing."
           >
             <div className="flex items-center gap-5">
               <span className="grid size-14 place-items-center rounded-full bg-primary-soft text-lg font-semibold text-primary ring-1 ring-primary/15">
-                {initials}
+                {hydrated ? initials : "…"}
               </span>
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium text-foreground">
-                  {name.trim() || "Your name"}
+                  {hydrated ? email || "Signed in" : "Loading…"}
                 </p>
                 <p className="truncate text-xs text-muted-foreground">
-                  {email.trim() || "Add an email to secure your account"}
+                  Email OTP authentication · no password
                 </p>
               </div>
             </div>
 
-            <div className="mt-6 grid gap-6 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="settings-name">Full name</Label>
-                <Input
-                  id="settings-name"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Your name"
-                  disabled={!hydrated}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="settings-email">Email</Label>
-                <Input
-                  id="settings-email"
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@company.com"
-                  disabled={!hydrated}
-                />
-              </div>
+            <div className="mt-6 space-y-2">
+              <Label htmlFor="settings-email">Email</Label>
+              <Input
+                id="settings-email"
+                type="email"
+                value={email}
+                readOnly
+                disabled={!hydrated}
+              />
             </div>
           </Panel>
 
           <Panel
-            title="Danger zone"
-            description="Irreversible actions for this account. Verification will be required before delete ships."
+            title="Session"
+            description="Sign out clears your AvaCore session cookie. Deployed contracts stay on-chain."
           >
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-sm leading-relaxed text-muted-foreground">
-                Deleting your account clears local sign-in data. Deployed
-                contracts stay on-chain.
+                You can sign back in anytime with a new email code.
               </p>
               <Button
                 variant="outline"
-                className="shrink-0 border-destructive/30 text-destructive hover:bg-destructive/5 hover:text-destructive"
-                onClick={deleteAccount}
+                className="shrink-0"
+                disabled={signingOut}
+                onClick={() => void signOut()}
               >
-                Delete account
+                {signingOut ? "Signing out…" : "Sign out"}
               </Button>
             </div>
           </Panel>
@@ -333,7 +292,7 @@ function SettingsPageContent() {
                         </AlertDialogTitle>
                         <AlertDialogDescription className="space-y-3 text-left">
                           <span className="block">
-                            ChainPilot will stop using{" "}
+                            AvaCore will stop using{" "}
                             <span className="font-mono text-foreground">
                               {shortAddress(address)}
                             </span>{" "}
@@ -397,7 +356,7 @@ function SettingsPageContent() {
         <TabsContent value="verify" className="space-y-8">
           <Panel
             title="What is ownership verification?"
-            description="A read-only check that confirms you control a deployed contract — before you treat it as yours in ChainPilot."
+            description="A read-only check that confirms you control a deployed contract — before you treat it as yours in AvaCore."
           >
             <div className="space-y-6">
               <p className="text-sm leading-relaxed text-muted-foreground">

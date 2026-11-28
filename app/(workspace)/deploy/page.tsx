@@ -14,7 +14,7 @@ export default function DeployPage() {
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-5 md:gap-6 md:p-8 lg:p-10">
       <PageHeader
-        eyebrow="ChainPilot · Deploy"
+        eyebrow="AvaCore · Deploy"
         title="Compile and deploy"
         description="One clear step at a time — when something is required, we highlight exactly what to do."
         actions={

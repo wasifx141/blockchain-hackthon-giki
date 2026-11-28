@@ -73,7 +73,7 @@ function looksLikeStructuredRequirements(message: string): boolean {
   if (/finalized contract requirements from an external LLM/i.test(text)) {
     return true;
   }
-  if (/##\s*ChainPilot contract requirements/i.test(text)) {
+  if (/##\s*AvaCore contract requirements/i.test(text)) {
     return true;
   }
   const hasPurpose = /\*\*Purpose:\*\*/i.test(text);
@@ -89,7 +89,7 @@ function formatRequirementsNote(): string {
     "Do not re-ask fields that are already filled (not TBD).",
     "Ask only about remaining TBD/blank critical fields.",
     "When purpose, roles, pause behavior, and a supported chain are known (plus quantities/price when relevant), confirm in 1–2 sentences and return readyToCompile=true with full contractSource, contractName, chainId, summary, and simulation.",
-    "Ignore any Solidity the external LLM included; regenerate under ChainPilot hard rules.",
+    "Ignore any Solidity the external LLM included; regenerate under AvaCore hard rules.",
   ].join("\n");
 }
 
@@ -305,7 +305,7 @@ function correctionUserMessage(
   const priorName = previous.contractName ?? "(unknown)";
   const priorChain = previous.chainId ?? "(unknown)";
   return [
-    "Your previous JSON failed ChainPilot gates. Return corrected JSON only.",
+    "Your previous JSON failed AvaCore gates. Return corrected JSON only.",
     `Failure: ${failure.reason}`,
     ...failure.details.map((d) => `- ${d}`),
     `Prior contractName=${priorName}, chainId=${priorChain}.`,
@@ -392,7 +392,7 @@ export async function runChat(input: ChatRequest): Promise<ChatResponse> {
     // Unsupported chain: never ready; no LLM retry needed beyond clear message.
     if (gate.reason === "unsupported_chain") {
       const refused: ModelChatJson = {
-        message: `I can't target that network. ChainPilot only supports: ${formatSupportedChainsList()}.`,
+        message: `I can't target that network. AvaCore only supports: ${formatSupportedChainsList()}.`,
         readyToCompile: false,
       };
       store.appendMessage(sessionId, "assistant", JSON.stringify(refused));

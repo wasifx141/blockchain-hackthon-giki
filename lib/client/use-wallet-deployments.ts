@@ -1,6 +1,7 @@
 /**
- * Wallet-scoped deployments list (Neon via GET /api/deployments).
+ * User-scoped deployments list (Neon via GET /api/deployments).
  * Shared by dashboard overview stats and the deployments panel.
+ * Wallet connection is separate — used for on-chain actions, not listing.
  */
 
 "use client";
@@ -24,7 +25,7 @@ export type UseWalletDeploymentsResult = {
 export function useWalletDeployments(): UseWalletDeploymentsResult {
   const { address, isConnected, status } = useAccount();
   const [records, setRecords] = useState<DeploymentRecord[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
 
@@ -33,13 +34,6 @@ export function useWalletDeployments(): UseWalletDeploymentsResult {
   }, []);
 
   useEffect(() => {
-    if (!address) {
-      setRecords([]);
-      setError(null);
-      setLoading(false);
-      return;
-    }
-
     const controller = new AbortController();
     setLoading(true);
     setError(null);
@@ -47,7 +41,7 @@ export function useWalletDeployments(): UseWalletDeploymentsResult {
     void (async () => {
       try {
         const result = await fetchDeployments(
-          { walletAddress: address, includeArchived: true },
+          { includeArchived: true },
           { signal: controller.signal },
         );
 
@@ -83,7 +77,7 @@ export function useWalletDeployments(): UseWalletDeploymentsResult {
     return () => {
       controller.abort();
     };
-  }, [address, revision]);
+  }, [revision]);
 
   return {
     address,

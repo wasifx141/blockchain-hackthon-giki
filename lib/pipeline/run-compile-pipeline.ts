@@ -136,7 +136,7 @@ export function runCompilePipeline(
       throw error;
     }
 
-    console.error("[ChainPilot compile pipeline] unexpected error:", error);
+    console.error("[AvaCore compile pipeline] unexpected error:", error);
     throw new PipelineError(
       "INTERNAL_ERROR",
       "An unexpected error occurred in the compile pipeline.",
