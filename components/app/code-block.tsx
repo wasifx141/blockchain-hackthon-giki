@@ -4,7 +4,8 @@ import { useState } from "react";
 import { Check, Copy, ChevronDown, FileCode2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-const KW = "\\b(pragma|solidity|import|from|contract|is|function|external|public|private|payable|returns|require|constructor|constant|memory|emit|event|mapping|return)\\b";
+const KW =
+  "\\b(pragma|solidity|import|from|contract|is|function|external|public|private|payable|returns|require|constructor|constant|memory|emit|event|mapping|return)\\b";
 const TYPES = "\\b(uint256|address|bool|string|bytes32|ether)\\b";
 
 function inferLang(filename: string) {
@@ -24,17 +25,38 @@ function highlight(line: string) {
   const code = ci >= 0 ? line.slice(0, ci) : line;
   const comment = ci >= 0 ? line.slice(ci) : "";
   const parts: React.ReactNode[] = [];
-  const re = new RegExp(`${KW}|${TYPES}|("[^"]*")|(\\b\\d[\\d_.]*\\b)|(\\b[A-Z][A-Za-z0-9]+\\b)`, "g");
-  let last = 0, i = 0;
+  const re = new RegExp(
+    `${KW}|${TYPES}|("[^"]*")|(\\b\\d[\\d_.]*\\b)|(\\b[A-Z][A-Za-z0-9]+\\b)`,
+    "g",
+  );
+  let last = 0,
+    i = 0;
   let m: RegExpExecArray | null;
   while ((m = re.exec(code))) {
     if (m.index > last) parts.push(code.slice(last, m.index));
-    const cls = m[1] ? "text-primary" : m[2] ? "text-chart-2" : m[3] ? "text-success" : m[4] ? "text-warning" : "text-ink-foreground";
-    parts.push(<span key={i++} className={cls}>{m[0]}</span>);
+    const cls = m[1]
+      ? "text-primary-glow"
+      : m[2]
+        ? "text-[#7dd3c0]"
+        : m[3]
+          ? "text-success"
+          : m[4]
+            ? "text-warning"
+            : "text-[#e8d5b5]";
+    parts.push(
+      <span key={i++} className={cls}>
+        {m[0]}
+      </span>,
+    );
     last = m.index + m[0].length;
   }
   parts.push(code.slice(last));
-  if (comment) parts.push(<span key="c" className="text-ink-muted/60 italic">{comment}</span>);
+  if (comment)
+    parts.push(
+      <span key="c" className="text-ink-muted/55 italic">
+        {comment}
+      </span>,
+    );
   return parts;
 }
 
@@ -57,42 +79,93 @@ export function CodeBlock({
   const shown = open ? lines : lines.slice(0, collapsedLines);
   const language = (lang ?? inferLang(filename)).toLowerCase();
   const applyHighlight = language === "solidity" || language === "sol";
+  const gutterWidth = Math.max(2, String(lines.length).length);
 
   return (
-    <div className={cn("overflow-hidden rounded-2xl border border-ink-border bg-ink", className)}>
-      <div className="flex items-center gap-3 border-b border-ink-border bg-ink-border/20 px-4 py-3">
-        <FileCode2 className="size-3.5 text-primary" />
-        <span className="font-mono text-xs text-ink-foreground">{filename}</span>
-        <span className="rounded-full border border-ink-border px-2 py-px font-mono text-[10px] text-ink-muted">
-          {language}
+    <div
+      className={cn(
+        "overflow-hidden rounded-2xl border border-ink-border bg-ink shadow-elevated",
+        className,
+      )}
+    >
+      <div className="flex items-center gap-3 border-b border-ink-border bg-[oklch(0.12_0.004_80)] px-4 py-2.5">
+        <div className="flex items-center gap-1.5" aria-hidden>
+          <span className="size-2.5 rounded-full bg-[#ff5f57]/span>
+          <span className="size-2.5 rounded-full bg-[#febc2e]" />
+          <span className="size-2.5 rounded-full bg-[#28c840]" />
+        </div>
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <FileCode2 className="size-3.5 shrink-0 text-primary" />
+          <span className="truncate font-mono text-[12px] text-ink-foreground">
+            {filename}
+          </span>
+          <span className="hidden rounded-md bg-ink-border/50 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wide text-ink-muted sm:inline">
+            {language}
+          </span>
+        </div>
+        <span className="hidden font-mono text-[10px] text-ink-muted/70 sm:inline">
+          {lines.length} lines
         </span>
-        <span className="ml-auto font-mono text-[10px] text-ink-muted">{lines.length} lines</span>
         <button
           type="button"
-          onClick={() => { void navigator.clipboard?.writeText(code); setCopied(true); setTimeout(() => setCopied(false), 1500); }}
-          className="inline-flex h-6 items-center gap-1.5 rounded-full px-3 text-[11px] text-ink-muted transition-colors hover:bg-ink-border/60 hover:text-ink-foreground"
+          onClick={() => {
+            void navigator.clipboard?.writeText(code);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1500);
+          }}
+          className={cn(
+            "inline-flex h-7 items-center gap-1.5 rounded-lg border px-2.5 text-[11px] transition-colors",
+            copied
+              ? "border-success/30 bg-success-soft text-success"
+              : "border-ink-border bg-ink-border/30 text-ink-muted hover:border-ink-muted/40 hover:bg-ink-border/50 hover:text-ink-foreground",
+          )}
         >
-          {copied ? <Check className="size-3 text-success" /> : <Copy className="size-3" />}
+          {copied ? (
+            <Check className="size-3" />
+          ) : (
+            <Copy className="size-3" />
+          )}
           {copied ? "Copied" : "Copy"}
         </button>
       </div>
+
       <div className="relative">
-        <pre className="overflow-x-auto py-4 font-mono text-[12.5px] leading-[1.7] text-ink-foreground">
+        <pre className="overflow-x-auto py-3 font-mono text-[12.5px] leading-[1.75] text-ink-foreground">
           {shown.map((l, idx) => (
-            <div key={idx} className="flex px-4 hover:bg-ink-border/20">
-              <span className="mr-4 w-5 shrink-0 select-none text-right text-ink-muted/35">{idx + 1}</span>
-              <code className="whitespace-pre">
-                {applyHighlight ? highlight(l) : l}
+            <div
+              key={idx}
+              className="group flex min-w-full hover:bg-white/[0.03]"
+            >
+              <span
+                className="sticky left-0 shrink-0 select-none border-r border-ink-border/60 bg-ink py-0 pr-3 pl-4 text-right text-ink-muted/40 group-hover:text-ink-muted/70"
+                style={{ minWidth: `${gutterWidth + 2.5}ch` }}
+              >
+                {idx + 1}
+              </span>
+              <code className="whitespace-pre px-4 py-0">
+                {applyHighlight ? highlight(l) : l || " "}
               </code>
             </div>
           ))}
         </pre>
-        {!open && <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-linear-to-t from-ink to-transparent" />}
+        {!open && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-linear-to-t from-ink via-ink/80 to-transparent" />
+        )}
       </div>
+
       {lines.length > collapsedLines && (
-        <button type="button" onClick={() => setOpen((o) => !o)}
-          className="flex w-full items-center justify-center gap-1.5 border-t border-ink-border py-3 text-xs text-ink-muted transition-colors hover:text-ink-foreground">
-          {open ? "Collapse" : `Show all ${lines.length} lines`} <ChevronDown className={cn("size-3.5 transition-transform", open && "rotate-180")} />
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          className="flex w-full items-center justify-center gap-1.5 border-t border-ink-border bg-[oklch(0.12_0.004_80)] py-2.5 text-xs text-ink-muted transition-colors hover:bg-ink-border/25 hover:text-ink-foreground"
+        >
+          {open ? "Collapse" : `Show all ${lines.length} lines`}
+          <ChevronDown
+            className={cn(
+              "size-3.5 transition-transform duration-200",
+              open && "rotate-180",
+            )}
+          />
         </button>
       )}
     </div>

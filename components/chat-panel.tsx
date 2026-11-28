@@ -218,21 +218,21 @@ function ReadyToCompileCard({ response }: { response: ChatResponse }) {
           {chain.warning}
         </p>
       ) : null}
-      <div className="mt-4 flex flex-wrap gap-3">
-        <Button size="sm" className="shadow-button" asChild>
-          <Link href="/deploy">
-            <Rocket /> Compile &amp; Prepare Deployment
-          </Link>
-        </Button>
-      </div>
       {response.contractSource ? (
-        <div className="mt-4">
+        <div className="mt-5">
           <CodeBlock
             code={response.contractSource}
             filename={`${response.contractName ?? "Contract"}.sol`}
           />
         </div>
       ) : null}
+      <div className="mt-5">
+        <Button size="sm" className="w-full shadow-button sm:w-auto" asChild>
+          <Link href="/deploy">
+            <Rocket /> Compile &amp; Prepare Deployment
+          </Link>
+        </Button>
+      </div>
     </div>
   );
 }

@@ -220,16 +220,37 @@ export class ChatSessionStore {
   }
 }
 
+/**
+ * Bump when ChatSessionStore public API changes.
+ * Next.js HMR keeps the global singleton across reloads; without a version
+ * check, an old instance can miss new methods (e.g. replaceMessages) and 500.
+ */
+const CHAT_SESSION_STORE_VERSION = 2;
+
 /** Process-wide store for the Next.js API route. */
 const globalForSessions = globalThis as typeof globalThis & {
   __chainpilotChatSessions?: ChatSessionStore;
+  __chainpilotChatSessionsVersion?: number;
 };
 
+function isCompatibleStore(store: ChatSessionStore | undefined): boolean {
+  return (
+    !!store &&
+    globalForSessions.__chainpilotChatSessionsVersion ===
+      CHAT_SESSION_STORE_VERSION &&
+    typeof store.replaceMessages === "function" &&
+    typeof store.clearLastContract === "function"
+  );
+}
+
 export function getChatSessionStore(): ChatSessionStore {
-  if (!globalForSessions.__chainpilotChatSessions) {
+  if (!isCompatibleStore(globalForSessions.__chainpilotChatSessions)) {
+    globalForSessions.__chainpilotChatSessions?.stopSweeper();
     const store = new ChatSessionStore();
     store.startSweeper();
     globalForSessions.__chainpilotChatSessions = store;
+    globalForSessions.__chainpilotChatSessionsVersion =
+      CHAT_SESSION_STORE_VERSION;
   }
-  return globalForSessions.__chainpilotChatSessions;
+  return globalForSessions.__chainpilotChatSessions!;
 }

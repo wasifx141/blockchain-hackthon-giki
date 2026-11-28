@@ -306,6 +306,7 @@ export async function persistChatTurn(
     prior.find((m) => m.role === "user")?.content ?? userMessage;
 
   if (!existing) {
+    // Neon HTTP adapter does not support nested writes (they use $transaction).
     await db.chatSession.create({
       data: {
         id: sessionId,
@@ -318,14 +319,18 @@ export async function persistChatTurn(
         ...(input.dropLastContract && lastContractJson === undefined
           ? { lastContract: Prisma.JsonNull }
           : {}),
-        messages: {
-          create: [
-            ...prior.map((m) => ({ role: m.role, content: m.content })),
-            { role: "user" as const, content: userMessage },
-            { role: "assistant" as const, content: assistantMessage },
-          ],
-        },
       },
+    });
+    await db.chatMessage.createMany({
+      data: [
+        ...prior.map((m) => ({
+          sessionId,
+          role: m.role,
+          content: m.content,
+        })),
+        { sessionId, role: "user" as const, content: userMessage },
+        { sessionId, role: "assistant" as const, content: assistantMessage },
+      ],
     });
     return;
   }
