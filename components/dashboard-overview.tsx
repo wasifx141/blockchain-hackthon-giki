@@ -27,6 +27,8 @@ import {
   ChartTooltipContent,
   type ChartConfig,
 } from "@/components/ui/chart";
+import type { ActivityFeedItem } from "@/lib/activity/types";
+import { fetchActivity } from "@/lib/client/activity-api";
 import { deriveDashboardMetrics } from "@/lib/client/dashboard-metrics";
 import { useWalletDeployments } from "@/lib/client/use-wallet-deployments";
 import { getSupportedChain } from "@/lib/chains";
@@ -49,6 +51,9 @@ export function DashboardOverview() {
   const chain = getSupportedChain(chainId);
   const chainCaption = chain?.name ?? `Chain ${chainId}`;
 
+  const [recentActivity, setRecentActivity] = useState<ActivityFeedItem[]>([]);
+  const [activityLoading, setActivityLoading] = useState(true);
+
   // Avoid `new Date()` during prerender (Next cacheComponents).
   const [greeting, setGreeting] = useState("Welcome back");
   useEffect(() => {
@@ -61,6 +66,40 @@ export function DashboardOverview() {
           : "Good evening",
     );
   }, []);
+
+  // Real on-chain events for this network (session-scoped, not wallet-gated).
+  useEffect(() => {
+    const controller = new AbortController();
+    setActivityLoading(true);
+
+    void fetchActivity({ limit: 40 }, { signal: controller.signal })
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        if (!result.success) {
+          setRecentActivity([]);
+          setActivityLoading(false);
+          return;
+        }
+        setRecentActivity(
+          result.activity
+            .filter((item) => item.chainId === chainId)
+            .slice(0, 5),
+        );
+        setActivityLoading(false);
+      })
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        if (error instanceof DOMException && error.name === "AbortError") {
+          return;
+        }
+        setRecentActivity([]);
+        setActivityLoading(false);
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, [chainId, records]);
 
   const connected = isConnected && Boolean(address);
   const showSpark = metrics.spark.some((v) => v > 0);
@@ -270,27 +309,24 @@ export function DashboardOverview() {
           <div className="flex items-center justify-between">
             <h2 className="eyebrow !text-foreground">Recent activity</h2>
             <Link
-              href="/deployments"
+              href="/activity"
               className="text-xs font-medium text-primary hover:underline"
             >
               View all
             </Link>
           </div>
-          {!connected ? (
-            <p className="mt-6 text-sm text-muted-foreground">
-              Connect a wallet to see deploy, pause, and archive events.
-            </p>
-          ) : loading ? (
+          {activityLoading ? (
             <p className="mt-6 text-sm text-muted-foreground" role="status">
               Loading activity…
             </p>
-          ) : metrics.activity.length === 0 ? (
+          ) : recentActivity.length === 0 ? (
             <p className="mt-6 text-sm text-muted-foreground">
-              No activity on {chainCaption} yet.
+              No on-chain events on {chainCaption} yet. Deposit, pause, or
+              withdraw, then refresh on Activity.
             </p>
           ) : (
             <ol className="mt-4 space-y-6">
-              {metrics.activity.map((a) => {
+              {recentActivity.map((a) => {
                 const Icon = activityIcon[a.kind];
                 return (
                   <li key={a.id} className="flex gap-4">
@@ -302,7 +338,7 @@ export function DashboardOverview() {
                         {a.title}
                       </p>
                       <p className="truncate text-xs text-muted-foreground">
-                        {a.detail} · {formatDateTime(a.at)}
+                        {a.detail} · {formatDateTime(a.timestamp)}
                       </p>
                     </div>
                   </li>

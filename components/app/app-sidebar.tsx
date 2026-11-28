@@ -12,6 +12,7 @@ import {
   Workflow,
   BookOpen,
   ArrowLeftRight,
+  History,
 } from "lucide-react";
 import {
   Sidebar,
@@ -33,6 +34,7 @@ const items = [
   { title: "Chat", url: "/chat", icon: MessageSquareText },
   { title: "Simulation", url: "/simulate", icon: Workflow },
   { title: "Deployments", url: "/deployments", icon: Rocket },
+  { title: "Activity", url: "/activity", icon: History },
   { title: "Convert", url: "/convert", icon: ArrowLeftRight },
   { title: "Docs", url: "/docs", icon: BookOpen },
   { title: "Settings", url: "/settings", icon: Settings },
@@ -43,7 +45,9 @@ export function AppSidebar() {
   const collapsed = state === "collapsed";
   const path = usePathname();
   const isActive = (url: string) =>
-    url === "/deployments" ? path === url : path.startsWith(url);
+    url === "/deployments" || url === "/activity"
+      ? path === url || path.startsWith(`${url}/`)
+      : path.startsWith(url);
 
   return (
     <Sidebar collapsible="icon" variant="floating">

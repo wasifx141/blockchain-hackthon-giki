@@ -7,6 +7,7 @@
 
 import { NextResponse } from "next/server";
 
+import { indexDeploymentEvents } from "@/lib/activity/index-events";
 import { AuthError, toAuthErrorResponse } from "@/lib/auth/errors";
 import { requireUserFromRequest } from "@/lib/auth/require-user";
 import {
@@ -159,6 +160,11 @@ export async function POST(request: Request) {
       typeof body.deployedAt === "string"
         ? { deployedAt: body.deployedAt }
         : {}),
+    });
+
+    // Fire-and-forget: index deploy-time events without delaying the 201.
+    void indexDeploymentEvents(record.id).catch((error) => {
+      console.error("[activity-index] post-deploy", record.id, error);
     });
 
     return NextResponse.json(

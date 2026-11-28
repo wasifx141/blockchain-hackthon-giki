@@ -9,6 +9,7 @@
     "lint": "eslint",
     "test:compile": "node scripts/test-compile.mjs",
     "test:simulation": "node scripts/test-simulation.mjs",
+    "test:activity": "npx --yes tsx scripts/test-activity.ts",
     "test:mcp-history": "npx --yes tsx scripts/test-mcp-history.ts",
     "test:mcp-catalog": "npx --yes tsx scripts/test-mcp-catalog.ts",
     "test:prep-draft": "npx --yes tsx scripts/test-prep-draft.ts",

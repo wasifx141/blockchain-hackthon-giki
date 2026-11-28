@@ -115,16 +115,42 @@ model Deployment {
   effectiveGasPrice    String?          @map("effective_gas_price")
   /// gasUsed * effectiveGasPrice (decimal bigint string wei). Null on legacy rows.
   feeWei               String?          @map("fee_wei")
+  /// Highest block successfully indexed for on-chain events (decimal bigint string).
+  lastIndexedBlock     String?          @map("last_indexed_block")
   deployedAt           DateTime         @map("deployed_at") @db.Timestamptz(6)
   archivedAt           DateTime?        @map("archived_at") @db.Timestamptz(6)
   createdAt            DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt            DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  events               ContractEvent[]
 
   @@unique([chainId, contractAddress], map: "deployments_chain_contract_uid")
   @@index([userId, updatedAt(sort: Desc)], map: "deployments_user_updated_idx")
   @@index([walletAddress], map: "deployments_wallet_address_idx")
   @@index([originalDeploymentId], map: "deployments_original_deployment_idx")
   @@map("deployments")
+}
+
+/// Indexed on-chain log for a deployment (activity feed).
+model ContractEvent {
+  id           String     @id @default(uuid()) @db.Uuid
+  deploymentId String     @map("deployment_id") @db.Uuid
+  deployment   Deployment @relation(fields: [deploymentId], references: [id], onDelete: Cascade)
+  eventName    String     @map("event_name")
+  /// Decoded event arguments (JSON object).
+  args         Json
+  txHash       String     @map("tx_hash")
+  /// Block number as decimal bigint string.
+  blockNumber  String     @map("block_number")
+  logIndex     Int        @map("log_index")
+  timestamp    DateTime   @db.Timestamptz(6)
+  /// Primary actor address when extractable (account, from, owner, …).
+  userAddress  String?    @map("user_address")
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([deploymentId, txHash, logIndex], map: "contract_events_deployment_tx_log_uid")
+  @@index([deploymentId, timestamp(sort: Desc)], map: "contract_events_deployment_timestamp_idx")
+  @@index([eventName], map: "contract_events_event_name_idx")
+  @@map("contract_events")
 }
 
 /// User-owned chat conversation (History sheet).
