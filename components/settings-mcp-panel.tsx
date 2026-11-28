@@ -2,7 +2,7 @@
 
 /**
  * Settings → MCP: mint a key once, copy it, then show only the prefix.
- * The plaintext never goes into localStorage and there is no reveal control.
+ * Primary path is remote Streamable HTTP against the deployed app.
  */
 
 import Link from "next/link";
@@ -14,10 +14,15 @@ import {
   type ComponentType,
   type ReactNode,
 } from "react";
-import { Check, Copy, KeyRound, Loader2, Terminal } from "lucide-react";
+import { Check, ChevronDown, Copy, KeyRound, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import {
   fetchMcpKeys,
   mintMcpKey,
@@ -27,9 +32,11 @@ import {
 } from "@/lib/client/mcp-keys-api";
 import { useCopiedState } from "@/lib/client/use-copied-state";
 import {
-  buildCursorMcpConfigJson,
-  MCP_LAUNCHER_PATH_PLACEHOLDER,
+  buildLocalCursorMcpConfigJson,
+  buildRemoteCursorMcpConfigJson,
+  mcpHttpEndpoint,
   maskedApiKey,
+  resolveMcpPublicUrl,
 } from "@/lib/mcp/cursor-config";
 import { cn } from "@/lib/utils";
 
@@ -45,6 +52,45 @@ type SettingsMcpPanelProps = {
   Panel: ComponentType<SettingsPanelProps>;
 };
 
+function ConfigBlock({
+  label,
+  value,
+  copied,
+  onCopy,
+}: {
+  label: string;
+  value: string;
+  copied: boolean;
+  onCopy: () => void;
+}) {
+  return (
+    <div>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+          {label}
+        </p>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-8"
+          onClick={onCopy}
+        >
+          {copied ? (
+            <Check className="size-3.5" />
+          ) : (
+            <Copy className="size-3.5" />
+          )}
+          {copied ? "Copied" : "Copy JSON"}
+        </Button>
+      </div>
+      <pre className="max-h-64 overflow-auto rounded-xl border bg-muted/40 p-4 font-mono text-[11px] leading-5 text-foreground">
+        {value}
+      </pre>
+    </div>
+  );
+}
+
 export function SettingsMcpPanel({ Panel }: SettingsMcpPanelProps) {
   const { copy, isCopied } = useCopiedState();
   const [keys, setKeys] = useState<McpKeySummary[]>([]);
@@ -54,6 +100,22 @@ export function SettingsMcpPanel({ Panel }: SettingsMcpPanelProps) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [freshKey, setFreshKey] = useState<MintedMcpKey | null>(null);
   const [freshMessage, setFreshMessage] = useState<string | null>(null);
+  const [publicUrl, setPublicUrl] = useState(() =>
+    resolveMcpPublicUrl({
+      envUrl: process.env.NEXT_PUBLIC_AVACORE_PUBLIC_URL,
+      // Avoid flashing localhost on the deployed site before hydration.
+      fallback: "https://your-app.vercel.app",
+    }),
+  );
+
+  useEffect(() => {
+    setPublicUrl(
+      resolveMcpPublicUrl({
+        envUrl: process.env.NEXT_PUBLIC_AVACORE_PUBLIC_URL,
+        browserOrigin: window.location.origin,
+      }),
+    );
+  }, []);
 
   const reload = useCallback(async () => {
     const result = await fetchMcpKeys();
@@ -82,15 +144,30 @@ export function SettingsMcpPanel({ Panel }: SettingsMcpPanelProps) {
     };
   }, []);
 
-  const oneTimeJson = useMemo(() => {
-    if (!freshKey) return "";
-    return buildCursorMcpConfigJson({ apiKey: freshKey.apiKey });
-  }, [freshKey]);
+  const mcpUrl = useMemo(() => mcpHttpEndpoint(publicUrl), [publicUrl]);
 
-  const templateJson = useMemo(() => {
+  const oneTimeRemoteJson = useMemo(() => {
+    if (!freshKey) return "";
+    return buildRemoteCursorMcpConfigJson({
+      apiKey: freshKey.apiKey,
+      publicUrl,
+    });
+  }, [freshKey, publicUrl]);
+
+  const templateRemoteJson = useMemo(() => {
     const prefix = keys[0]?.keyPrefix;
-    return buildCursorMcpConfigJson({
+    return buildRemoteCursorMcpConfigJson({
       apiKey: prefix ? maskedApiKey(prefix) : "ac_...",
+      publicUrl,
+    });
+  }, [keys, publicUrl]);
+
+  const localTemplateJson = useMemo(() => {
+    const prefix = keys[0]?.keyPrefix;
+    return buildLocalCursorMcpConfigJson({
+      apiKey: prefix ? maskedApiKey(prefix) : "ac_...",
+      baseUrl: "http://localhost:3000",
+      publicUrl: "http://localhost:3000",
     });
   }, [keys]);
 
@@ -141,32 +218,23 @@ export function SettingsMcpPanel({ Panel }: SettingsMcpPanelProps) {
     void reload();
   };
 
+  const copyText = (id: string, value: string, success: string) => {
+    void copy(id, value).then((ok) => {
+      if (ok) toast.success(success);
+      else toast.error("Could not copy to the clipboard");
+    });
+  };
+
   return (
     <div className="space-y-8">
       <Panel
         title="Connect Cursor with MCP"
-        description="Describe a contract in Cursor. AvaCore generates and compiles it, then opens an approval link. You connect a wallet in the browser and sign. AvaCore never asks for a private key."
+        description="Describe a contract in Cursor. AvaCore generates and compiles it, then you confirm and deploy. AvaCore never asks for a private key."
       >
         <ol className="space-y-3 text-sm leading-relaxed text-muted-foreground">
           <li className="flex gap-3">
             <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-primary-soft text-xs font-semibold text-primary">
               1
-            </span>
-            <span>
-              Run{" "}
-              <code className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-xs">
-                npm install --prefix mcp
-              </code>{" "}
-              once, then keep{" "}
-              <code className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-xs">
-                npm run dev
-              </code>{" "}
-              running.
-            </span>
-          </li>
-          <li className="flex gap-3">
-            <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-primary-soft text-xs font-semibold text-primary">
-              2
             </span>
             <span>
               Generate an API key below and copy it immediately. You will not be
@@ -175,19 +243,27 @@ export function SettingsMcpPanel({ Panel }: SettingsMcpPanelProps) {
           </li>
           <li className="flex gap-3">
             <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-primary-soft text-xs font-semibold text-primary">
+              2
+            </span>
+            <span>
+              Copy the remote Cursor MCP config (Streamable HTTP). It points at{" "}
+              <code className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-xs">
+                {mcpUrl}
+              </code>{" "}
+              and sends your key in the{" "}
+              <code className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-xs">
+                Authorization
+              </code>{" "}
+              header.
+            </span>
+          </li>
+          <li className="flex gap-3">
+            <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-primary-soft text-xs font-semibold text-primary">
               3
             </span>
             <span>
-              Run{" "}
-              <code className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-xs">
-                npm run mcp:config
-              </code>{" "}
-              for the absolute launcher path, paste the JSON into Cursor →
-              Settings → MCP, and set{" "}
-              <code className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-xs">
-                AVACORE_API_KEY
-              </code>{" "}
-              to the key you copied.
+              Open Cursor → Settings → MCP, add a new server, and paste the JSON.
+              Reload the server if Cursor asks.
             </span>
           </li>
           <li className="flex gap-3">
@@ -195,13 +271,13 @@ export function SettingsMcpPanel({ Panel }: SettingsMcpPanelProps) {
               4
             </span>
             <span>
-              Ask Cursor for a Fuji vault (or any supported network). Open the
-              approval link, connect your wallet, and confirm.
+              Ask Cursor for a Fuji vault (or any supported network) and follow
+              the confirmation steps.
             </span>
           </li>
         </ol>
         <p className="mt-5 text-sm text-muted-foreground">
-          Full walkthrough:{" "}
+          Remote MCP is available at this deployment. Full walkthrough:{" "}
           <Link
             href="/docs/connect-mcp"
             className="font-medium text-foreground underline underline-offset-2"
@@ -215,7 +291,7 @@ export function SettingsMcpPanel({ Panel }: SettingsMcpPanelProps) {
       {freshKey ? (
         <Panel
           title="Copy this key now"
-          description="You will not be able to see it again. Paste it into Cursor as AVACORE_API_KEY, then dismiss this panel."
+          description="You will not be able to see it again. Paste the key into the Cursor config header, then dismiss this panel."
           className="border-primary/35 ring-1 ring-primary/15"
         >
           <div className="space-y-5">
@@ -234,12 +310,9 @@ export function SettingsMcpPanel({ Panel }: SettingsMcpPanelProps) {
             <div className="flex flex-wrap gap-2">
               <Button
                 className="shadow-button"
-                onClick={() => {
-                  void copy("apiKey", freshKey.apiKey).then((ok) => {
-                    if (ok) toast.success("API key copied");
-                    else toast.error("Could not copy the API key");
-                  });
-                }}
+                onClick={() =>
+                  copyText("apiKey", freshKey.apiKey, "API key copied")
+                }
               >
                 {isCopied("apiKey") ? (
                   <Check className="size-3.5" />
@@ -250,17 +323,14 @@ export function SettingsMcpPanel({ Panel }: SettingsMcpPanelProps) {
               </Button>
               <Button
                 variant="outline"
-                onClick={() => {
-                  void copy("config", oneTimeJson).then((ok) => {
-                    if (ok) toast.success("Cursor config copied");
-                    else toast.error("Could not copy the config");
-                  });
-                }}
+                onClick={() =>
+                  copyText("config", oneTimeRemoteJson, "Cursor config copied")
+                }
               >
                 {isCopied("config") ? (
                   <Check className="size-3.5" />
                 ) : (
-                  <Terminal className="size-3.5" />
+                  <Copy className="size-3.5" />
                 )}
                 {isCopied("config") ? "Config copied" : "Copy Cursor JSON"}
               </Button>
@@ -268,19 +338,14 @@ export function SettingsMcpPanel({ Panel }: SettingsMcpPanelProps) {
                 I have copied it
               </Button>
             </div>
-            <div>
-              <p className="text-xs text-muted-foreground">
-                Replace the launcher path with the absolute path from{" "}
-                <code className="font-mono text-[11px]">npm run mcp:config</code>
-                . Default placeholder:
-              </p>
-              <pre className="mt-2 max-h-64 overflow-auto rounded-xl border bg-muted/40 p-4 font-mono text-[11px] leading-5 text-foreground">
-                {oneTimeJson}
-              </pre>
-              <p className="mt-2 break-all font-mono text-[11px] text-muted-foreground">
-                {MCP_LAUNCHER_PATH_PLACEHOLDER}
-              </p>
-            </div>
+            <ConfigBlock
+              label="Cursor MCP config"
+              value={oneTimeRemoteJson}
+              copied={isCopied("config")}
+              onCopy={() =>
+                copyText("config", oneTimeRemoteJson, "Cursor config copied")
+              }
+            />
           </div>
         </Panel>
       ) : null}
@@ -355,16 +420,63 @@ export function SettingsMcpPanel({ Panel }: SettingsMcpPanelProps) {
         )}
 
         {!freshKey ? (
-          <div className="mt-6">
-            <p className="text-xs text-muted-foreground">
-              Cursor JSON template. Paste the key you copied, or revoke and
-              create a new one. Run{" "}
-              <code className="font-mono text-[11px]">npm run mcp:config</code>{" "}
-              for the absolute launcher path on this machine.
-            </p>
-            <pre className="mt-2 max-h-56 overflow-auto rounded-xl border bg-muted/40 p-4 font-mono text-[11px] leading-5 text-foreground">
-              {templateJson}
-            </pre>
+          <div className="mt-6 space-y-6">
+            <div>
+              <p className="mb-3 text-xs text-muted-foreground">
+                Remote Cursor config for this deployment. Replace{" "}
+                <code className="font-mono text-[11px]">ac_...</code> with the
+                key you copied, or revoke and create a new one.
+              </p>
+              <ConfigBlock
+                label="Remote MCP config"
+                value={templateRemoteJson}
+                copied={isCopied("template")}
+                onCopy={() =>
+                  copyText(
+                    "template",
+                    templateRemoteJson,
+                    "Cursor config copied",
+                  )
+                }
+              />
+            </div>
+
+            <Collapsible className="group rounded-xl border bg-background/40">
+              <CollapsibleTrigger className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-sm font-medium text-foreground">
+                <span>Local development (stdio)</span>
+                <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
+              </CollapsibleTrigger>
+              <CollapsibleContent className="border-t px-4 pb-4 pt-3">
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  Optional. Use this only when running AvaCore locally. Install
+                  with{" "}
+                  <code className="font-mono text-[11px]">
+                    npm install --prefix mcp
+                  </code>
+                  , start the app with{" "}
+                  <code className="font-mono text-[11px]">npm run dev</code>,
+                  then print an absolute launcher path via{" "}
+                  <code className="font-mono text-[11px]">
+                    npm run mcp:config
+                  </code>
+                  .
+                </p>
+                <div className="mt-3">
+                  <ConfigBlock
+                    label="Local stdio config"
+                    value={localTemplateJson}
+                    copied={isCopied("local")}
+                    onCopy={() =>
+                      copyText(
+                        "local",
+                        localTemplateJson,
+                        "Local Cursor config copied",
+                      )
+                    }
+                  />
+                </div>
+              </CollapsibleContent>
+            </Collapsible>
           </div>
         ) : null}
       </Panel>

@@ -1,34 +1,32 @@
 # AvaCore MCP
 
-Connect Cursor to AvaCore. You describe a contract. The MCP asks for anything missing, generates it, compiles it, and returns an approval link. You connect a wallet in the browser and sign. AvaCore never asks for a private key.
+Connect Cursor to AvaCore. You describe a contract. The MCP asks for anything missing, generates it, compiles it, and helps you deploy. AvaCore never asks for a private key.
 
-Stdio is the path to use in Cursor. Streamable HTTP (`npm run mcp:http`, port 8787) is optional and is not required for local Cursor.
+**Production path:** Streamable HTTP against the deployed app (`POST /mcp`) with your API key in the `Authorization` header. Stdio remains available for local development.
 
-## One-time setup
+## Connect (deployed app)
 
-1. Install this package from the repo root:
+1. Sign in to AvaCore → [Settings → MCP](/settings?tab=mcp).
+2. Generate an API key and copy it immediately. It is not shown again.
+3. Copy the remote Cursor JSON from that page (URL + Bearer header).
+4. Cursor → Settings → MCP → add the server and paste the JSON. Reload if asked.
 
-   ```bash
-   npm install --prefix mcp
-   ```
+Example remote config:
 
-2. Start AvaCore:
+```json
+{
+  "mcpServers": {
+    "avacore": {
+      "url": "https://your-app.vercel.app/mcp",
+      "headers": {
+        "Authorization": "Bearer ac_..."
+      }
+    }
+  }
+}
+```
 
-   ```bash
-   npm run dev
-   ```
-
-3. Generate an API key in [Settings → MCP](http://localhost:3000/settings?tab=mcp) and copy it immediately. It is not shown again. Revoke from that same tab when you need to rotate.
-
-4. Print the Cursor config for this machine:
-
-   ```bash
-   npm run mcp:config
-   ```
-
-5. Cursor → Settings → MCP → Add new MCP server, and paste the JSON. Replace `ac_...` with the key you copied. Reload the server.
-
-The config runs `node` with the absolute path to `mcp/bin/avacore-mcp.mjs`. It does not depend on Cursor's working directory. Full product docs: [/docs/connect-mcp](http://localhost:3000/docs/connect-mcp).
+Replace the origin with your public AvaCore URL (`AVACORE_PUBLIC_URL`). Full product docs: [/docs/connect-mcp](/docs/connect-mcp).
 
 ## Example
 
@@ -41,14 +39,21 @@ The assistant should:
 1. Call `generate_contract`. If a detail is missing, it asks you, then calls `generate_contract` again with the same `sessionId`.
 2. Call `compile_contract`.
 3. Show a short summary and ask you to confirm in this chat (e.g. “yes, deploy”).
-4. Call `confirm_and_deploy` with `confirmed=true` — deploys from AvaCore’s server `PRIVATE_KEY`. No browser.
-5. Call `get_integration_pack`.
-
-You should not need to open the website. `prepare_deployment` (browser wallet link) is only a fallback if `PRIVATE_KEY` is missing or you ask for the wallet UI.
+4. Call `confirm_and_deploy` with `confirmed=true`, or prepare a browser approval link when a wallet signature is required.
+5. Call `get_integration_pack` when you need helpers.
 
 If the compiler fails, it explains the error and may regenerate once. It will not loop. If you name an unsupported chain, it lists Fuji, Sepolia, Base Sepolia, and Avalanche C-Chain and waits for a choice.
 
-**Server deploy:** set `PRIVATE_KEY` (0x-prefixed) in `.env.local` and fund that address on the target testnet. Mainnet also requires an explicit risk acknowledgement (`confirmMainnet=true`).
+## Local development (stdio)
+
+Optional when running the app on your machine:
+
+1. `npm install --prefix mcp`
+2. `npm run dev` (from the app root)
+3. Generate a key in Settings → MCP
+4. `npm run mcp:config` for the absolute launcher path, then paste into Cursor
+
+The stdio launcher runs `node` with the absolute path to `mcp/bin/avacore-mcp.mjs`.
 
 ## Local checks
 
@@ -58,15 +63,15 @@ From the repo root, with `npm run dev` already running:
 npm run test:mcp-verify
 ```
 
-That asserts the message catalog, history restore, prep-draft parser, MCP smoke (`node mcp/scripts/smoke.mjs`), Settings copy-once, and the `/deploy?prep=` handoff. The smoke part uses a fake AvaCore app and does not call a live model. A real Cursor conversation still needs a key and a wallet.
+That asserts the message catalog, history restore, prep-draft parser, MCP smoke (`node mcp/scripts/smoke.mjs`), Settings copy-once, and the `/deploy?prep=` handoff.
 
-## Optional HTTP
+## HTTP service
 
 ```bash
 npm run mcp:http
 ```
 
-Listens on `http://127.0.0.1:8787/mcp` (or `PORT` / `MCP_HTTP_PORT`). Send the same API key as `Authorization: Bearer ac_...`. Prefer stdio unless you have a reason to run it remotely.
+Listens on `http://127.0.0.1:8787/mcp` (or `PORT` / `MCP_HTTP_PORT`). Send the same API key as `Authorization: Bearer ac_...`.
 
 ### Vercel (multi-service)
 
@@ -76,7 +81,7 @@ Set these on the **app** service in the Vercel dashboard:
 
 | Variable | Purpose |
 | --- | --- |
-| `AVACORE_PUBLIC_URL` | Public site origin for approval links (e.g. `https://your-app.vercel.app`) |
-| Plus the usual app secrets (`DATABASE_URL`, `AI_*`, `PRIVATE_KEY`, …) |
+| `AVACORE_PUBLIC_URL` | Public site origin for approval links and Settings MCP config (e.g. `https://your-app.vercel.app`) |
+| Plus the usual app secrets (`DATABASE_URL`, `AI_*`, …) |
 
 Remote clients: `POST https://your-app.vercel.app/mcp` with `Authorization: Bearer ac_...`.

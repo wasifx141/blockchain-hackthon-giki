@@ -26,6 +26,9 @@ export const metadata: Metadata = {
   title: "AvaCore",
   description:
     "Deploy pre-tested smart contracts on Avalanche Fuji with your own wallet.",
+  icons: {
+    icon: [{ url: "/favicon.svg", type: "image/svg+xml" }],
+  },
 };
 
 /**

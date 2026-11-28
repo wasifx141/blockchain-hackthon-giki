@@ -1,3 +1,9 @@
+import {
+  buildLocalCursorMcpConfigJson,
+  buildRemoteCursorMcpConfigJson,
+  resolveMcpPublicUrl,
+} from "@/lib/mcp/cursor-config";
+
 export type DocBlock =
   | { t: "p"; text: string }
   | { t: "h2"; text: string; id: string }
@@ -6,6 +12,25 @@ export type DocBlock =
   | { t: "list"; items: string[] }
   | { t: "steps"; items: string[] }
   | { t: "table"; head: string[]; rows: string[][] };
+
+/** Public origin for Connect MCP examples (AVACORE_PUBLIC_URL when set). */
+const docsMcpPublicUrl = resolveMcpPublicUrl({
+  envUrl:
+    process.env.NEXT_PUBLIC_AVACORE_PUBLIC_URL ||
+    process.env.AVACORE_PUBLIC_URL,
+  fallback: "https://your-app.vercel.app",
+});
+
+const docsRemoteMcpJson = buildRemoteCursorMcpConfigJson({
+  apiKey: "ac_...",
+  publicUrl: docsMcpPublicUrl,
+}).trim();
+
+const docsLocalMcpJson = buildLocalCursorMcpConfigJson({
+  apiKey: "ac_...",
+  baseUrl: "http://localhost:3000",
+  publicUrl: "http://localhost:3000",
+}).trim();
 
 export type DocPage = {
   slug: string;
@@ -567,22 +592,21 @@ export const docs: DocPage[] = [
     section: "Integrate",
     title: "Connect MCP",
     updated: "Nov 28, 2026",
-    lead: "Connect Cursor to AvaCore. Describe a contract, confirm in chat, and deploy without leaving Cursor (server PRIVATE_KEY). Browser wallet links stay optional.",
+    lead: "Connect Cursor to the deployed AvaCore MCP over Streamable HTTP. Describe a contract, confirm in chat, and deploy — AvaCore never asks for a private key.",
     blocks: [
       {
         t: "note",
         tone: "tip",
-        text: "AvaCore never asks for a private key. The MCP prepares the contract; your wallet signs in the browser on the approval page.",
+        text: "Remote MCP is available on this deployment at `/mcp`. Generate a key in Settings, paste the Cursor JSON, and start prompting.",
       },
-      { t: "h2", id: "setup", text: "One-time setup" },
+      { t: "h2", id: "setup", text: "Connect in four steps" },
       {
         t: "steps",
         items: [
-          "From the repo root, run `npm install --prefix mcp`.",
-          "Start the app with `npm run dev`.",
           "Sign in to AvaCore, open [Settings → MCP](/settings?tab=mcp), generate an API key, and copy it immediately. You will not be able to see it again. Keys belong to your account only.",
-          "Run `npm run mcp:config` to print the Cursor JSON with the absolute launcher path for this machine.",
-          "In Cursor → Settings → MCP, add the server and set `AVACORE_API_KEY` to the key you copied. Reload the server.",
+          "Copy the remote Cursor MCP config from that same page. It uses Streamable HTTP and sends your key in the `Authorization` header.",
+          "In Cursor → Settings → MCP, add a new server and paste the JSON. Reload the server if Cursor asks.",
+          "Ask Cursor for a Fuji vault (or any supported network) and follow the confirmation steps.",
         ],
       },
       {
@@ -590,16 +614,16 @@ export const docs: DocPage[] = [
         tone: "warn",
         text: "If the key was rejected, generate a new one in Settings, on the MCP tab, and update the Cursor config. Do not guess a key.",
       },
-      { t: "h2", id: "cursor-json", text: "Cursor config" },
+      { t: "h2", id: "cursor-json", text: "Remote Cursor config" },
       {
         t: "p",
-        text: "Stdio is the path for local Cursor. The launcher uses an absolute path, so Cursor’s working directory does not matter. Replace `ac_...` with your key. Prefer the JSON from `npm run mcp:config` so the launcher path matches your machine.",
+        text: "This is the production path. Replace `ac_...` with the key from Settings → MCP. The URL is your public AvaCore origin (`AVACORE_PUBLIC_URL`) plus `/mcp`.",
       },
       {
         t: "code",
         lang: "json",
         file: "mcp.json",
-        code: '{\n  "mcpServers": {\n    "avacore": {\n      "command": "node",\n      "args": [\n        "/absolute/path/to/blockchain-hackthon-giki/mcp/bin/avacore-mcp.mjs"\n      ],\n      "env": {\n        "AVACORE_BASE_URL": "http://localhost:3000",\n        "AVACORE_API_KEY": "ac_...",\n        "AVACORE_PUBLIC_URL": "http://localhost:3000"\n      }\n    }\n  }\n}',
+        code: docsRemoteMcpJson,
       },
       { t: "h2", id: "example", text: "Example in Cursor" },
       {
@@ -611,15 +635,15 @@ export const docs: DocPage[] = [
         items: [
           "Cursor calls `generate_contract`. If a detail is missing, it asks you, then calls `generate_contract` again with the same `sessionId`.",
           "It calls `compile_contract`, shows a short summary, and asks you to reply yes in chat.",
-          "After you agree, it calls `confirm_and_deploy` (uses AvaCore’s server `PRIVATE_KEY`). No browser required.",
-          "It calls `get_integration_pack`. `prepare_deployment` is only a fallback for a wallet UI link.",
+          "After you agree, it calls `confirm_and_deploy` (or prepares a browser approval link when a wallet signature is required).",
+          "It calls `get_integration_pack` when you need ABI helpers and env snippets.",
         ],
       },
       { t: "h2", id: "failures", text: "When something goes wrong" },
       {
         t: "list",
         items: [
-          "App unreachable: start AvaCore with `npm run dev`, then retry the same tool call.",
+          "Key rejected: generate a new key in Settings → MCP and update the Cursor header.",
           "Unsupported chain: choose Avalanche Fuji (43113, testnet), Ethereum Sepolia (11155111, testnet), Base Sepolia (84532, testnet), or Avalanche C-Chain (43114, mainnet, real AVAX).",
           "Compile failed once: the MCP can regenerate once with that error attached.",
           "Compile failed again: tell Cursor what to change. It will not retry the same error again.",
@@ -627,10 +651,16 @@ export const docs: DocPage[] = [
           "Confirm in chat: reply “yes, deploy” and Cursor calls `confirm_and_deploy`. Never paste a private key into chat.",
         ],
       },
+      { t: "h2", id: "local", text: "Local development (optional)" },
       {
-        t: "note",
-        tone: "info",
-        text: "Optional Streamable HTTP (`npm run mcp:http` on `127.0.0.1:8787`) is for remote clients. Prefer stdio for Cursor.",
+        t: "p",
+        text: "For local work you can still use stdio. Run `npm install --prefix mcp`, start the app with `npm run dev`, then `npm run mcp:config` for an absolute launcher path. Keep remote HTTP as the default for demos and production.",
+      },
+      {
+        t: "code",
+        lang: "json",
+        file: "mcp.local.json",
+        code: docsLocalMcpJson,
       },
     ],
   },

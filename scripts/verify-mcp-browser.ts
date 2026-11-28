@@ -160,7 +160,8 @@ async function verifySettings(
     document.body.innerText.includes("Connect MCP"),
   );
   const docs = await page.evaluate(() => document.body.innerText);
-  assert(docs.includes("npm run mcp:config"), "docs missing mcp:config");
+  assert(docs.includes("Streamable HTTP"), "docs missing Streamable HTTP");
+  assert(docs.includes("/mcp"), "docs missing remote /mcp endpoint");
   assert(
     docs.includes("This approval link is no longer valid"),
     "docs missing expired sentence",
