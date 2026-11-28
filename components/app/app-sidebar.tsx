@@ -52,7 +52,7 @@ export function AppSidebar() {
           <Logo hideText={collapsed} />
         </Link>
       </SidebarHeader>
-      <SidebarContent className="overflow-hidden px-2 pt-3 pb-2">
+      <SidebarContent className="overflow-hidden px-1.5 pt-4 pb-2">
         <SidebarGroup className="p-0">
           <SidebarMenu>
             <SidebarMenuItem>
@@ -90,16 +90,16 @@ export function AppSidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
-      <SidebarFooter className="shrink-0 p-3">
+      <SidebarFooter className="shrink-0 p-4">
         {!collapsed && (
-          <div className="rounded-xl border glass px-3.5 py-3 shadow-soft">
-            <div className="flex items-center gap-2 text-sm font-medium text-foreground">
-              <Sparkles className="size-3.5 text-primary" /> Pro trial
+          <div className="glass rounded-2xl border p-6 shadow-soft">
+            <div className="flex items-center gap-3 text-sm font-medium text-foreground">
+              <Sparkles className="size-4 text-primary" /> Pro trial
             </div>
-            <p className="mt-1 text-[11px] leading-4 text-muted-foreground">
+            <p className="mt-1 text-xs text-muted-foreground">
               11 of 14 days left · 18 of 25 mainnet deploys
             </p>
-            <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-muted">
+            <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-muted">
               <div className="h-full w-[72%] rounded-full bg-gradient-primary" />
             </div>
           </div>

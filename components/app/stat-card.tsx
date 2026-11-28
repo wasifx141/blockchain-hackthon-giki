@@ -68,7 +68,7 @@ export function StatCard({
       </div>
       <div
         className={cn(
-          "mt-3 inline-flex items-center gap-1.5 font-mono text-[11px]",
+          "mt-3 inline-flex items-center gap-1.5 font-mono text-[13px]",
           tone,
         )}
       >

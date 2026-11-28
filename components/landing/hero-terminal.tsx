@@ -38,10 +38,10 @@ export function HeroTerminal() {
     <div className="relative">
       <div className="overflow-hidden rounded-3xl border border-ink-border bg-ink text-ink-foreground shadow-elevated">
         <div className="flex items-center justify-between border-b border-ink-border px-6 py-3.5">
-          <span className="font-mono text-[11px] text-ink-muted">
+          <span className="font-mono text-[13px] text-ink-muted">
             avacore · session 0412
           </span>
-          <span className="flex items-center gap-2 font-mono text-[11px] text-ink-muted">
+          <span className="flex items-center gap-2 font-mono text-[13px] text-ink-muted">
             <span className="size-1.5 rounded-full bg-success" /> live
           </span>
         </div>
@@ -78,12 +78,12 @@ export function HeroTerminal() {
             <p className="text-sm font-medium text-foreground">
               Orbit (ORB) is live
             </p>
-            <p className="truncate font-mono text-[11px] text-muted-foreground">
+            <p className="truncate font-mono text-[13px] text-muted-foreground">
               0x3B8e2D7f1A9c…6A3c8E5b
             </p>
           </div>
         </div>
-        <div className="mt-3 flex gap-2 border-t pt-4 text-[11px] text-muted-foreground">
+        <div className="mt-3 flex gap-2 border-t pt-4 text-[13px] text-muted-foreground">
           {["Verified", "ABI", "SDK"].map((x) => (
             <span
               key={x}

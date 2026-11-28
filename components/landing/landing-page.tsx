@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { SiteNav } from "@/components/landing/site-nav";
 import { HeroTerminal } from "@/components/landing/hero-terminal";
+import { PixelShaderBg } from "@/components/landing/pixel-shader-bg";
 import { Logo } from "@/components/app/logo";
 import { ChainIcon } from "@/components/app/chain-icon";
 import { chains } from "@/lib/mock-data";
@@ -44,7 +45,7 @@ const steps = [
 function Eyebrow({ n, children }: { n: string; children: string }) {
   return (
     <div className="flex items-center gap-4">
-      <span className="glass rounded-full border px-3.5 py-0.5 font-mono text-[11px] text-primary">
+      <span className="glass rounded-full border px-3.5 py-0.5 font-mono text-[13px] text-primary">
         {n}
       </span>
       <span className="eyebrow">{children}</span>
@@ -54,21 +55,19 @@ function Eyebrow({ n, children }: { n: string; children: string }) {
 }
 
 /**
- * Marketing landing (ported from Lovable). Uses mock chain list for the marquee.
+ * Marketing landing — visual match to frontend (Anton outline hero, pixel bg).
  */
 export function LandingPage() {
   return (
-    <div className="bg-aura min-h-screen bg-background">
+    <div className="bg-aura relative isolate min-h-screen bg-background">
+      <PixelShaderBg />
       <SiteNav />
 
       <section className="relative overflow-hidden">
         <div aria-hidden className="pointer-events-none absolute inset-0">
-          <div className="absolute -top-40 left-1/2 h-[520px] w-[900px] -translate-x-1/2 rounded-full bg-primary/10 blur-3xl" />
-          <div className="absolute right-[-10%] top-1/3 hidden h-[480px] w-[480px] rounded-full bg-primary/15 blur-3xl md:block" />
-          <div className="absolute inset-0 bg-grid opacity-[0.15] [mask-image:radial-gradient(60%_60%_at_50%_40%,black,transparent)]" />
           <div className="absolute inset-x-0 bottom-0 h-40 bg-linear-to-b from-transparent to-background" />
         </div>
-        <div className="relative mx-auto grid max-w-7xl gap-28 px-6 pb-40 pt-28 md:px-11 lg:grid-cols-[1.05fr_1fr] lg:items-center lg:pt-44 lg:pb-60">
+        <div className="relative mx-auto grid max-w-7xl gap-20 px-6 pb-32 pt-16 md:px-11 lg:grid-cols-[1.05fr_1fr] lg:items-center lg:pt-20 lg:pb-40">
           <div>
             <a
               href="#chains"
@@ -80,16 +79,13 @@ export function LandingPage() {
               </span>{" "}
               v2.4 — Avalanche & BNB Chain now live
             </a>
-            <h1
-              className="animate-fade-up mt-10 font-display text-[56px] leading-[0.92] tracking-[-0.03em] text-foreground sm:text-[88px]"
-              style={{ animationDelay: "60ms" }}
-            >
-              Smart contracts,
-              <br /> written in <em className="text-primary">plain</em>
-              <br /> <em className="text-primary">English.</em>
+            <h1 className="mt-6 font-display text-[56px] leading-[0.92] text-foreground sm:text-[76px] xl:text-[84px]">
+              <span className="text-outline">Smart contracts,</span>
+              <br /> written in <em>plain</em>
+              <br /> <em>English.</em>
             </h1>
             <p
-              className="animate-fade-up mt-10 max-w-md text-lg leading-relaxed text-muted-foreground"
+              className="animate-fade-up mt-6 max-w-md text-lg leading-relaxed text-muted-foreground"
               style={{ animationDelay: "120ms" }}
             >
               AvaCore turns a conversation into audited Solidity and deploys
@@ -98,7 +94,7 @@ export function LandingPage() {
               toolchain. No guesswork. No custody.
             </p>
             <div
-              className="animate-fade-up mt-12"
+              className="animate-fade-up mt-8"
               style={{ animationDelay: "180ms" }}
             >
               <Link
@@ -154,7 +150,7 @@ export function LandingPage() {
                     <span className="text-sm font-medium text-foreground">
                       {c.name}
                     </span>
-                    <span className="font-mono text-[11px] text-muted-foreground">
+                    <span className="font-mono text-[13px] text-muted-foreground">
                       {c.avgFee}
                     </span>
                   </div>
@@ -169,7 +165,7 @@ export function LandingPage() {
         <div className="mx-auto max-w-7xl px-6 py-32 md:px-11">
           <Eyebrow n="01">The method</Eyebrow>
           <div className="mt-10 grid gap-14 lg:grid-cols-[1fr_1.4fr]">
-            <h2 className="font-display text-5xl leading-[1] tracking-[-0.01em] text-foreground sm:text-6xl">
+            <h2 className="font-display text-5xl leading-[1] text-foreground sm:text-7xl">
               Idea to mainnet,
               <br />
               <em className="text-muted-foreground">in four honest steps.</em>
@@ -200,11 +196,11 @@ export function LandingPage() {
       <section id="security" className="scroll-mt-14">
         <div className="mx-auto max-w-7xl px-6 py-32 md:px-11">
           <Eyebrow n="02">Security model</Eyebrow>
-          <h2 className="mt-10 max-w-3xl font-display text-5xl leading-[1] text-foreground sm:text-6xl">
+          <h2 className="mt-10 max-w-3xl font-display text-5xl leading-[1] text-foreground sm:text-7xl">
             Contracts are permanent.{" "}
             <em className="text-primary">So is our caution.</em>
           </h2>
-          <div className="mt-14 grid gap-6 md:grid-cols-3">
+          <div className="mt-10 grid gap-6 md:grid-cols-3">
             {(
               [
                 {
@@ -229,22 +225,22 @@ export function LandingPage() {
             ).map((x) => (
               <div
                 key={x.t}
-                className="group glass relative rounded-3xl border p-11 transition-all hover:-translate-y-1 hover:shadow-elevated"
+                className="group glass relative flex min-h-[300px] flex-col rounded-3xl border p-10 transition-[translate,box-shadow] hover:-translate-y-1 hover:shadow-elevated"
               >
                 <div className="flex items-center justify-between">
-                  <x.icon className="size-5 text-primary" strokeWidth={1.5} />
+                  <x.icon className="size-8 text-primary" strokeWidth={1.5} />
                   <span className="eyebrow">{x.k}</span>
                 </div>
-                <h3 className="mt-10 text-lg font-medium text-foreground">
+                <h3 className="mt-auto pt-10 text-2xl font-semibold text-foreground">
                   {x.t}
                 </h3>
-                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                <p className="mt-3 text-base leading-relaxed text-muted-foreground">
                   {x.d}
                 </p>
               </div>
             ))}
           </div>
-          <div className="mt-6 flex flex-wrap gap-3 font-mono text-xs">
+          <div className="mt-6 flex flex-wrap gap-3 font-mono text-sm">
             {[
               "Reentrancy",
               "Overflow",
@@ -255,9 +251,9 @@ export function LandingPage() {
             ].map((c) => (
               <div
                 key={c}
-                className="glass flex items-center gap-3 rounded-full border px-6 py-3 text-muted-foreground"
+                className="glass flex items-center gap-3 rounded-full border px-7 py-4 font-semibold text-foreground"
               >
-                <Check className="size-3.5 text-success" /> {c}
+                <Check className="size-4 text-success" strokeWidth={2.5} /> {c}
               </div>
             ))}
           </div>
@@ -298,7 +294,9 @@ export function LandingPage() {
               ] as const
             ).map(([v, l]) => (
               <div key={l} className="glass rounded-3xl border p-8">
-                <div className="font-display text-5xl text-foreground">{v}</div>
+                <div className="font-display text-5xl text-foreground tabular-nums">
+                  {v}
+                </div>
                 <div className="eyebrow mt-2">{l}</div>
               </div>
             ))}
@@ -328,7 +326,12 @@ export function LandingPage() {
         </div>
       </section>
 
-      <footer>
+      <footer className="overflow-hidden">
+        <div aria-hidden className="mt-32 border-t px-6 md:px-11">
+          <div className="select-none whitespace-nowrap font-display text-[27vw] leading-[0.85] text-primary">
+            avacore
+          </div>
+        </div>
         <div className="mx-auto grid max-w-7xl gap-8 px-6 py-14 md:grid-cols-[1fr_auto_auto] md:items-center md:px-11">
           <Logo />
           <p className="eyebrow">

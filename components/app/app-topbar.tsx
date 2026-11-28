@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useAccount, useChainId, useSwitchChain } from "wagmi";
+import { ThemeToggle } from "@/components/app/theme-toggle";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import {
   DropdownMenu,
@@ -143,6 +144,8 @@ export function AppTopbar() {
               {email}
             </span>
           ) : null}
+
+          <ThemeToggle />
 
           {isConnected ? (
             <DropdownMenu>

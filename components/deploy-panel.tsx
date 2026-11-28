@@ -1288,7 +1288,7 @@ export function DeployPanel() {
       address &&
       !walletMatchesExpected &&
       step !== "success" ? (
-        <section className="mb-5 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 shadow-soft">
+        <section className="mb-5 rounded-2xl border border-warning/40 bg-warning-soft px-4 py-3 shadow-soft">
           <p className="text-sm leading-6 text-foreground">
             This Cursor deploy is linked to{" "}
             <span className="font-mono text-xs">{expectedWalletAddress}</span>.
@@ -1297,7 +1297,7 @@ export function DeployPanel() {
         </section>
       ) : null}
       {unsavedDeploy && step !== "success" && step !== "verifying" ? (
-        <section className="mb-5 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-4 shadow-soft">
+        <section className="mb-5 rounded-2xl border border-warning/40 bg-warning-soft px-4 py-4 shadow-soft">
           <p className="text-sm font-medium text-foreground">
             {unsavedDeploy.contractName} is already on-chain. Saving the
             record does not send another transaction or charge gas.

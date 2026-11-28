@@ -20,10 +20,10 @@ type ProvidersProps = {
   children: ReactNode;
 };
 
-/** Matches AvaCore gold primary (oklch ~85°) for modal contrast on dark UI. */
+/** Matches AvaCore gold primary oklch(0.76 0.13 78) for modal contrast on dark UI. */
 const rainbowTheme = darkTheme({
-  accentColor: "#e8c547",
-  accentColorForeground: "#1a1608",
+  accentColor: "#dea645",
+  accentColorForeground: "#130e0a",
   borderRadius: "large",
   overlayBlur: "small",
 });
