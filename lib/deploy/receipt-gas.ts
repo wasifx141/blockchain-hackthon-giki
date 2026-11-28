@@ -28,8 +28,8 @@ export function receiptGasFields(
   if (
     typeof gasUsed !== "bigint" ||
     typeof effectiveGasPrice !== "bigint" ||
-    gasUsed < 0n ||
-    effectiveGasPrice < 0n
+    gasUsed < BigInt(0) ||
+    effectiveGasPrice < BigInt(0)
   ) {
     return {};
   }

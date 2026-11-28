@@ -116,7 +116,7 @@ export function deriveDashboardMetrics(
     (d) => d.timestamp >= weekStart,
   ).length;
 
-  let feeSum = 0n;
+  let feeSum = BigInt(0);
   let gasRows = 0;
   for (const d of onChain) {
     if (d.timestamp < monthStart) continue;
