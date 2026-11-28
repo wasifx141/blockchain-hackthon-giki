@@ -27,7 +27,6 @@ import {
   DeployReviewCard,
 } from "@/components/deploy-review-card";
 import { DeploySuccessCard } from "@/components/deploy-success-card";
-import { SimulationPlayer } from "@/components/simulation/simulation-player";
 import { DeployWizardShell } from "@/components/deploy-wizard-shell";
 import {
   isCompileError,
@@ -1255,29 +1254,9 @@ export function DeployPanel() {
         />
       }
     >
-      {prepToken && draft && step !== "success" ? (
-        <section className="mb-5 flex flex-col gap-4 rounded-2xl border border-border bg-card p-4 shadow-soft">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <p className="text-sm font-medium text-foreground">
-              {draft.contractName}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {targetChain?.name ?? `Chain ${draft.chainId}`}
-            </p>
-          </div>
-          {prepBanner ? (
-            <p className="text-sm leading-6 text-muted-foreground">{prepBanner}</p>
-          ) : null}
-          <pre className="max-h-40 overflow-auto rounded-xl bg-muted/50 p-3 font-mono text-xs leading-5 text-foreground">
-            {draft.contractSource}
-          </pre>
-          {draft.simulation ? (
-            <SimulationPlayer
-              model={draft.simulation}
-              networkName={targetChain?.name ?? draft.simulation.networkName}
-              compact
-            />
-          ) : null}
+      {prepToken && prepBanner && step !== "success" ? (
+        <section className="mb-5 rounded-2xl border border-border bg-card px-4 py-3 shadow-soft">
+          <p className="text-sm leading-6 text-muted-foreground">{prepBanner}</p>
         </section>
       ) : null}
       {unsavedDeploy && step !== "success" && step !== "verifying" ? (
