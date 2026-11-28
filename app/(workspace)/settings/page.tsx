@@ -35,7 +35,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { getSupportedChain, isSupportedChain } from "@/lib/chains";
-import { fetchAuthMe, logoutAuth } from "@/lib/client/auth-api";
+import {
+  fetchAuthMe,
+  logoutAuth,
+  unlinkWalletAddress,
+} from "@/lib/client/auth-api";
 import { shortAddress } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -101,6 +105,7 @@ function SettingsPageContent() {
   const { disconnect, isPending: isDisconnecting } = useDisconnect();
 
   const [email, setEmail] = useState("");
+  const [linkedWallet, setLinkedWallet] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [disconnectOpen, setDisconnectOpen] = useState(false);
@@ -112,6 +117,7 @@ function SettingsPageContent() {
       if (cancelled) return;
       if (result.ok) {
         setEmail(result.user.email);
+        setLinkedWallet(result.user.linkedWalletAddress);
       }
       setHydrated(true);
     })();
@@ -119,6 +125,23 @@ function SettingsPageContent() {
       cancelled = true;
     };
   }, []);
+
+  // Refresh linked badge after LinkedWalletSync saves (top bar / this page).
+  useEffect(() => {
+    if (!hydrated || !address) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        const result = await fetchAuthMe();
+        if (cancelled || !result.ok) return;
+        setLinkedWallet(result.user.linkedWalletAddress);
+      })();
+    }, 800);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [hydrated, address, isConnected]);
 
   const initials = useMemo(() => initialsFromEmail(email), [email]);
 
@@ -161,7 +184,13 @@ function SettingsPageContent() {
     disconnect(undefined, {
       onSuccess: () => {
         setDisconnectOpen(false);
-        toast.success("Wallet disconnected");
+        void (async () => {
+          const result = await unlinkWalletAddress();
+          if (result.ok) {
+            setLinkedWallet(result.user.linkedWalletAddress);
+          }
+          toast.success("Wallet disconnected");
+        })();
       },
       onError: (err) => {
         toast.error(err.message || "Could not disconnect wallet");
@@ -239,7 +268,7 @@ function SettingsPageContent() {
         <TabsContent value="wallet" className="space-y-8">
           <Panel
             title="Connected wallet"
-            description="This wallet signs deployments and is used when you verify contract ownership. Switch networks from the top bar."
+            description="Connect once. AvaCore saves the address on your account so Cursor MCP deploys use your wallet (you still sign each deploy in the browser)."
           >
             {isConnected && address ? (
               <div className="flex flex-col gap-6">
@@ -256,6 +285,16 @@ function SettingsPageContent() {
                         <span className="inline-flex items-center gap-1 rounded-full bg-primary-soft px-2.5 py-0.5 text-[11px] font-medium text-primary">
                           <Check className="size-3" /> Connected
                         </span>
+                        {linkedWallet &&
+                        linkedWallet.toLowerCase() === address.toLowerCase() ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+                            <Check className="size-3" /> Linked for MCP
+                          </span>
+                        ) : isConnected ? (
+                          <span className="text-[11px] text-muted-foreground">
+                            Linking for MCP…
+                          </span>
+                        ) : null}
                       </div>
                       <p className="break-all font-mono text-xs text-muted-foreground">
                         {address}
@@ -336,11 +375,14 @@ function SettingsPageContent() {
               <div className="flex flex-col items-start gap-4 rounded-xl border border-dashed bg-background/50 px-5 py-6">
                 <div className="space-y-1.5">
                   <p className="text-sm font-medium text-foreground">
-                    No wallet connected
+                    {linkedWallet
+                      ? "Browser wallet disconnected"
+                      : "No wallet connected"}
                   </p>
                   <p className="max-w-md text-sm leading-relaxed text-muted-foreground">
-                    Connect a wallet to sign deployments and run ownership
-                    verification on the Verify tab.
+                    {linkedWallet
+                      ? `Your account is linked to ${shortAddress(linkedWallet)}. Reconnect that wallet to sign Cursor deploys and ownership checks.`
+                      : "Connect a wallet once. That address is saved for Cursor MCP deploys — you pay gas from your account, not AvaCore’s."}
                   </p>
                 </div>
                 <ConnectButton

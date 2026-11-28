@@ -8,7 +8,7 @@ import { getChatSessionStore, runChat } from "@/lib/ai";
 import type { ChatCompileError, SessionContractSnapshot } from "@/lib/ai/types";
 import { getSupportedChain } from "@/lib/chains";
 import { getDb } from "@/lib/db";
-import { createDeployment, getDeploymentRecord } from "@/lib/db/deployments";
+import { getDeploymentRecord } from "@/lib/db/deployments";
 import { DeploymentsApiError } from "@/lib/db/errors";
 import { parseConstructorArgs } from "@/lib/deploy/preflight";
 import type { DeploymentRecord } from "@/lib/deployments/types";
@@ -27,6 +27,7 @@ import {
   generateApprovalToken,
   hashSecret,
   mcpKeyCreationEnabled,
+  walletConnectSettingsUrl,
 } from "@/lib/mcp/crypto";
 import { invalidBodyResult, result } from "@/lib/mcp/http";
 import {
@@ -34,9 +35,9 @@ import {
   approvalConflict,
   compileFailedRetryLeft,
   compileFailedRetryUsed,
-  confirmDeployMissingKey,
   confirmDeployNeedsAgreement,
   confirmDeployNeedsMainnetAck,
+  confirmDeployNeedsWallet,
   deploymentMissing,
   emptyRequest,
   envelope,
@@ -61,7 +62,6 @@ import {
   unsupportedChain,
   waitingForSignature,
 } from "@/lib/mcp/messages";
-import { deployWithServerKey } from "@/lib/mcp/server-deploy";
 import {
   compileSuccessStatus,
   decideComplete,
@@ -70,10 +70,9 @@ import {
 } from "@/lib/mcp/transitions";
 import type { McpEnvelope, McpPrepStatusName, McpRouteResult } from "@/lib/mcp/types";
 import { isPipelineError } from "@/lib/pipeline/errors";
-import type { Abi, ConstructorInput, DeployHints } from "@/lib/pipeline/types";
+import type { ConstructorInput, DeployHints } from "@/lib/pipeline/types";
 import { runCompilePipeline } from "@/lib/pipeline/run-compile-pipeline";
 import { normalizeSimulationModel } from "@/lib/simulation/parse";
-import type { Hex } from "viem";
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -661,8 +660,8 @@ export async function compileContract(request: Request): Promise<McpRouteResult>
           ? `Compiled ${session.contractName} for ${chainName} again. Your approval link is unchanged.`
           : `${session.contractName} compiled for ${chainName}.`,
         nextStep: keptApproval
-          ? "Show a short summary. Prefer confirm_and_deploy after the user agrees in chat. prepare_deployment is optional for a browser wallet link."
-          : "Show a short summary and ask them to reply yes to deploy. When they agree, call confirm_and_deploy with confirmed=true. Do not open a browser unless they ask.",
+          ? "Show a short summary. Prefer confirm_and_deploy after the user agrees in chat — that returns their wallet deploy link."
+          : "Show a short summary and ask them to reply yes to deploy. When they agree, call confirm_and_deploy with confirmed=true.",
         data: {
           contractName: session.contractName,
           chainId: session.chainId,
@@ -743,40 +742,36 @@ export async function prepareDeployment(request: Request): Promise<McpRouteResul
     return result(200, prepareBeforeCompile(session.id));
   }
 
-  let token = session.approvalToken;
-  let expiresAt = session.approvalExpiresAt;
-  if (decision.action === "mint" || !token || !expiresAt) {
-    const minted = generateApprovalToken();
-    expiresAt = new Date(now.getTime() + APPROVAL_TTL_MS);
-    token = minted.token;
-    await getDb().mcpPrepSession.update({
-      where: { id: session.id },
-      data: {
-        status: McpPrepStatus.awaiting_approval,
-        approvalToken: minted.token,
-        approvalTokenHash: minted.hash,
-        approvalExpiresAt: expiresAt,
-        openedAt: null,
-      },
-    });
+  const linkedWallet = await linkedWalletForUser(auth.key.userId);
+  if (!linkedWallet) {
+    return result(
+      200,
+      confirmDeployNeedsWallet(session.id, walletConnectSettingsUrl()),
+    );
   }
 
-  if (!token || !expiresAt) {
+  let token: string;
+  let expiresAt: Date;
+  try {
+    ({ token, expiresAt } = await mintOrReuseApproval(session, now));
+  } catch {
     const body = unexpected();
     return result(500, { ...body, sessionId: session.id });
   }
+
   const url = approvalUrlForToken(token);
   const hints = asDeployHints(session.deployHints);
   const simulation = normalizeSimulationModel(session.simulation);
   const chainName = chainLabel(session.chainId);
-  const waiting = waitingForSignature(session.id, url);
+  const waiting = waitingForSignature(session.id, url, linkedWallet);
   return result(200, {
     ...waiting,
     data: {
       ...waiting.data,
-      expiresAt: expiresAt?.toISOString() ?? null,
+      expiresAt: expiresAt.toISOString(),
       contractName: session.contractName,
       chainId: session.chainId,
+      linkedWalletAddress: linkedWallet,
       ...(chainName ? { chainName } : {}),
       ...(session.summary ? { summary: session.summary } : {}),
       constructorInputs: hints?.constructorInputs ?? [],
@@ -853,7 +848,7 @@ function statusEnvelope(session: McpPrepSession, deployment?: DeploymentRecord):
     return envelope({
       status: "ok",
       sessionId: session.id,
-      userMessage: `${session.contractName ?? "The contract"} compiled. Ask me to deploy and I’ll broadcast it from Cursor after you confirm.`,
+      userMessage: `${session.contractName ?? "The contract"} compiled. Ask me to deploy and I’ll send a link for your linked wallet to sign.`,
       nextStep:
         "Show a short summary. When the user agrees, call confirm_and_deploy with confirmed=true.",
       data,
@@ -1038,6 +1033,11 @@ export async function readPrep(token: string): Promise<McpRouteResult> {
     return result(200, nothingToCompile(fresh.id));
   }
   const status = asStatus(fresh.status);
+  const keyOwner = await getDb().mcpApiKey.findUnique({
+    where: { id: fresh.apiKeyId },
+    select: { user: { select: { linkedWalletAddress: true } } },
+  });
+  const expectedWallet = keyOwner?.user.linkedWalletAddress?.trim() || null;
   return result(
     200,
     envelope({
@@ -1046,12 +1046,17 @@ export async function readPrep(token: string): Promise<McpRouteResult> {
       userMessage:
         status === "deployed"
           ? "This contract is already deployed. You can review the source, but the approval was used."
-          : "This approval link is ready. Connect your wallet in AvaCore and confirm. Your private key stays in the wallet.",
+          : expectedWallet
+            ? `This approval link is ready. Confirm the deploy with linked wallet ${expectedWallet}. Your private key stays in the wallet.`
+            : "This approval link is ready. Connect your wallet in AvaCore and confirm. Your private key stays in the wallet.",
       nextStep:
         status === "deployed"
           ? "Call get_deployment_status with this sessionId."
           : "The user signs in the browser. After they confirm, call get_deployment_status.",
-      data: prepDraftData(fresh),
+      data: {
+        ...prepDraftData(fresh),
+        ...(expectedWallet ? { expectedWalletAddress: expectedWallet } : {}),
+      },
     }),
   );
 }
@@ -1145,9 +1150,61 @@ export async function completePrep(token: string, request: Request): Promise<Mcp
   );
 }
 
+async function linkedWalletForUser(userId: string): Promise<string | null> {
+  const user = await getDb().user.findUnique({
+    where: { id: userId },
+    select: { linkedWalletAddress: true },
+  });
+  return user?.linkedWalletAddress?.trim() || null;
+}
+
+async function mintOrReuseApproval(
+  session: McpPrepSession,
+  now: Date,
+): Promise<{ token: string; expiresAt: Date }> {
+  const decision = decidePrepare({
+    status: asStatus(session.status),
+    hasCompile: sessionHasCompile(session),
+    hasToken: Boolean(session.approvalToken),
+    expiresAt: session.approvalExpiresAt,
+    now,
+  });
+
+  let token = session.approvalToken;
+  let expiresAt = session.approvalExpiresAt;
+  if (decision.action === "mint" || !token || !expiresAt) {
+    const minted = generateApprovalToken();
+    expiresAt = new Date(now.getTime() + APPROVAL_TTL_MS);
+    token = minted.token;
+    await getDb().mcpPrepSession.update({
+      where: { id: session.id },
+      data: {
+        status: McpPrepStatus.awaiting_approval,
+        approvalToken: minted.token,
+        approvalTokenHash: minted.hash,
+        approvalExpiresAt: expiresAt,
+        openedAt: null,
+      },
+    });
+  } else if (
+    asStatus(session.status) === "compiled" ||
+    asStatus(session.status) === "failed"
+  ) {
+    await getDb().mcpPrepSession.update({
+      where: { id: session.id },
+      data: { status: McpPrepStatus.awaiting_approval },
+    });
+  }
+
+  if (!token || !expiresAt) {
+    throw new Error("approval_token_missing");
+  }
+  return { token, expiresAt };
+}
+
 /**
- * Cursor confirm-and-deploy: broadcast with server PRIVATE_KEY after the user
- * explicitly agrees in chat. No browser handoff.
+ * Cursor confirm-and-deploy: after the user agrees, mint a wallet approval
+ * link so *their* linked account signs and pays gas (never a server key).
  */
 export async function confirmAndDeploy(request: Request): Promise<McpRouteResult> {
   const auth = await requireApiKey(request);
@@ -1200,153 +1257,70 @@ export async function confirmAndDeploy(request: Request): Promise<McpRouteResult
     );
   }
 
-  let compiled;
-  try {
-    compiled = runCompilePipeline({
-      source: session.source,
-      contractName: session.contractName,
-      chainId,
-    });
-  } catch (error) {
-    if (!isPipelineError(error)) throw error;
-    const line = firstCompilerLine({
-      message: error.message,
-      details: error.details,
-    });
+  const linkedWallet = await linkedWalletForUser(auth.key.userId);
+  if (!linkedWallet) {
     return result(
       200,
-      session.compileFixUsed
-        ? compileFailedRetryUsed(session.id, line)
-        : compileFailedRetryLeft(session.id, line),
+      confirmDeployNeedsWallet(session.id, walletConnectSettingsUrl()),
     );
   }
 
-  const hints = asDeployHints(session.deployHints) ?? compiled.deployHints;
-  const constructorInputs = hints.constructorInputs as ConstructorInput[];
+  const hints = asDeployHints(session.deployHints);
+  const constructorInputs = (hints?.constructorInputs ?? []) as ConstructorInput[];
   const rawArgs = Array.isArray(body.constructorArgs)
     ? body.constructorArgs.map((value) =>
         typeof value === "string" ? value : String(value ?? ""),
       )
     : [];
-  const parsedArgs = parseConstructorArgs(constructorInputs, rawArgs);
-  if (!parsedArgs.ok) {
-    return result(
-      200,
-      envelope({
-        status: "needs_input",
-        sessionId: session.id,
-        userMessage: parsedArgs.message,
-        nextStep:
-          "Ask for the missing constructor values, then call confirm_and_deploy again with confirmed=true and constructorArgs.",
-        data: {
-          constructorInputs,
-          requiresConstructorArgs: hints.requiresConstructorArgs,
-        },
-      }),
-    );
-  }
-
-  await getDb().mcpPrepSession.update({
-    where: { id: session.id },
-    data: { turnLock: new Date() },
-  });
-
-  try {
-    const deployed = await deployWithServerKey({
-      chainId,
-      abi: compiled.abi as Abi,
-      bytecode: compiled.bytecode as Hex,
-      args: parsedArgs.args,
-    });
-
-    if (!deployed.ok) {
-      if (deployed.code === "MISSING_PRIVATE_KEY") {
-        return result(200, confirmDeployMissingKey(session.id));
-      }
+  // Args are optional here — the deploy page can collect them. Validate only
+  // when Cursor already passed values.
+  if (rawArgs.some((value) => value.trim().length > 0)) {
+    const parsedArgs = parseConstructorArgs(constructorInputs, rawArgs);
+    if (!parsedArgs.ok) {
       return result(
         200,
         envelope({
-          status: "failed",
+          status: "needs_input",
           sessionId: session.id,
-          userMessage: `Deploy failed: ${deployed.message}`,
+          userMessage: parsedArgs.message,
           nextStep:
-            "Fix the issue (RPC, balance, or constructor args) and call confirm_and_deploy again after the user re-confirms, or use prepare_deployment for a browser wallet.",
-          data: { code: deployed.code },
+            "Ask for corrected constructor values, then call confirm_and_deploy again with confirmed=true and constructorArgs.",
+          data: {
+            constructorInputs,
+            requiresConstructorArgs: hints?.requiresConstructorArgs ?? false,
+          },
         }),
       );
     }
-
-    const simulation = normalizeSimulationModel(session.simulation);
-    let record: DeploymentRecord;
-    try {
-      record = await createDeployment({
-        userId: auth.key.userId,
-        walletAddress: deployed.walletAddress,
-        contractAddress: deployed.contractAddress,
-        contractName: session.contractName,
-        chainId,
-        txHash: deployed.txHash,
-        abi: compiled.abi as Abi,
-        bytecode: compiled.bytecode,
-        source: session.source,
-        ...(session.summary?.trim() ? { summary: session.summary.trim() } : {}),
-        ...(simulation ? { simulation } : {}),
-        ...(deployed.gasUsed ? { gasUsed: deployed.gasUsed } : {}),
-        ...(deployed.effectiveGasPrice
-          ? { effectiveGasPrice: deployed.effectiveGasPrice }
-          : {}),
-        ...(deployed.feeWei ? { feeWei: deployed.feeWei } : {}),
-      });
-    } catch (error) {
-      if (error instanceof DeploymentsApiError) {
-        return result(
-          200,
-          envelope({
-            status: "failed",
-            sessionId: session.id,
-            userMessage: `On-chain deploy succeeded at ${deployed.contractAddress}, but saving the record failed: ${error.message}. Tx: ${deployed.txHash}`,
-            nextStep:
-              "Call get_deployment_status. Do not redeploy — the contract is already on-chain.",
-            data: {
-              address: deployed.contractAddress,
-              txHash: deployed.txHash,
-              chainId,
-            },
-          }),
-        );
-      }
-      throw error;
-    }
-
-    await getDb().mcpPrepSession.update({
-      where: { id: session.id },
-      data: {
-        status: McpPrepStatus.deployed,
-        deploymentId: record.id,
-        turnLock: null,
-        warnings: compiled.warnings as unknown as Prisma.InputJsonValue,
-        deployHints: compiled.deployHints as unknown as Prisma.InputJsonValue,
-        lastError: Prisma.DbNull,
-      },
-    });
-
-    const explorer = explorerTx(record);
-    return result(
-      200,
-      envelope({
-        status: "ok",
-        sessionId: session.id,
-        userMessage: explorer
-          ? `${record.contractName} deployed at ${record.address}. Explorer: ${explorer}`
-          : `${record.contractName} deployed at ${record.address}.`,
-        nextStep: "Call get_integration_pack with this sessionId.",
-        data: deploymentData(record),
-      }),
-    );
-  } finally {
-    await getDb().mcpPrepSession.update({
-      where: { id: session.id },
-      data: { turnLock: null },
-    }).catch(() => undefined);
   }
+
+  const now = new Date();
+  let token: string;
+  let expiresAt: Date;
+  try {
+    ({ token, expiresAt } = await mintOrReuseApproval(session, now));
+  } catch {
+    const bodyErr = unexpected();
+    return result(500, { ...bodyErr, sessionId: session.id });
+  }
+
+  const url = approvalUrlForToken(token);
+  const waiting = waitingForSignature(session.id, url, linkedWallet);
+  const chainName = chainLabel(session.chainId);
+  const simulation = normalizeSimulationModel(session.simulation);
+  return result(200, {
+    ...waiting,
+    data: {
+      ...waiting.data,
+      expiresAt: expiresAt.toISOString(),
+      contractName: session.contractName,
+      chainId: session.chainId,
+      linkedWalletAddress: linkedWallet,
+      ...(chainName ? { chainName } : {}),
+      ...(session.summary ? { summary: session.summary } : {}),
+      constructorInputs,
+      warnings: asWarnings(session.warnings),
+      ...(simulation ? { simulationSummary: simulation.summary } : {}),
+    },
+  });
 }

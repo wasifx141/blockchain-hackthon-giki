@@ -7,7 +7,46 @@ import type { AuthPurpose } from "@/lib/auth/constants";
 export type AuthUser = {
   id: string;
   email: string;
+  linkedWalletAddress: string | null;
 };
+
+function parseAuthUser(
+  userRaw: unknown,
+  responseStatus: number,
+): { ok: true; user: AuthUser } | { ok: false; error: AuthApiError } {
+  if (!userRaw || typeof userRaw !== "object" || Array.isArray(userRaw)) {
+    return {
+      ok: false,
+      error: {
+        code: "INTERNAL_ERROR",
+        message: "Unexpected auth response.",
+        status: responseStatus,
+      },
+    };
+  }
+  const user = userRaw as Record<string, unknown>;
+  if (typeof user.id !== "string" || typeof user.email !== "string") {
+    return {
+      ok: false,
+      error: {
+        code: "INTERNAL_ERROR",
+        message: "Unexpected auth response.",
+        status: responseStatus,
+      },
+    };
+  }
+  return {
+    ok: true,
+    user: {
+      id: user.id,
+      email: user.email,
+      linkedWalletAddress:
+        typeof user.linkedWalletAddress === "string"
+          ? user.linkedWalletAddress
+          : null,
+    },
+  };
+}
 
 export type AuthApiError = {
   code: string;
@@ -102,29 +141,9 @@ export async function verifyAuthCode(input: {
         error: toError(response, body, "Could not verify that code."),
       };
     }
-    const userRaw = body.user;
-    if (!userRaw || typeof userRaw !== "object" || Array.isArray(userRaw)) {
-      return {
-        ok: false,
-        error: {
-          code: "INTERNAL_ERROR",
-          message: "Unexpected verify response.",
-          status: response.status,
-        },
-      };
-    }
-    const user = userRaw as Record<string, unknown>;
-    if (typeof user.id !== "string" || typeof user.email !== "string") {
-      return {
-        ok: false,
-        error: {
-          code: "INTERNAL_ERROR",
-          message: "Unexpected verify response.",
-          status: response.status,
-        },
-      };
-    }
-    return { ok: true, user: { id: user.id, email: user.email } };
+    const parsed = parseAuthUser(body.user, response.status);
+    if (!parsed.ok) return parsed;
+    return { ok: true, user: parsed.user };
   } catch {
     return {
       ok: false,
@@ -153,29 +172,71 @@ export async function fetchAuthMe(): Promise<
         error: toError(response, body, "Not signed in."),
       };
     }
-    const userRaw = body.user;
-    if (!userRaw || typeof userRaw !== "object" || Array.isArray(userRaw)) {
+    const parsed = parseAuthUser(body.user, response.status);
+    if (!parsed.ok) return parsed;
+    return { ok: true, user: parsed.user };
+  } catch {
+    return {
+      ok: false,
+      error: {
+        code: "NETWORK_ERROR",
+        message: "Could not reach AvaCore. Check your connection.",
+        status: 0,
+      },
+    };
+  }
+}
+
+export async function linkWalletAddress(
+  address: string,
+): Promise<{ ok: true; user: AuthUser } | { ok: false; error: AuthApiError }> {
+  try {
+    const response = await fetch("/api/auth/wallet", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ address }),
+    });
+    const body = await readJson(response);
+    if (!response.ok || body.success !== true) {
       return {
         ok: false,
-        error: {
-          code: "INTERNAL_ERROR",
-          message: "Unexpected session response.",
-          status: response.status,
-        },
+        error: toError(response, body, "Could not save linked wallet."),
       };
     }
-    const user = userRaw as Record<string, unknown>;
-    if (typeof user.id !== "string" || typeof user.email !== "string") {
+    const parsed = parseAuthUser(body.user, response.status);
+    if (!parsed.ok) return parsed;
+    return { ok: true, user: parsed.user };
+  } catch {
+    return {
+      ok: false,
+      error: {
+        code: "NETWORK_ERROR",
+        message: "Could not reach AvaCore. Check your connection.",
+        status: 0,
+      },
+    };
+  }
+}
+
+export async function unlinkWalletAddress(): Promise<
+  { ok: true; user: AuthUser } | { ok: false; error: AuthApiError }
+> {
+  try {
+    const response = await fetch("/api/auth/wallet", {
+      method: "DELETE",
+      credentials: "same-origin",
+    });
+    const body = await readJson(response);
+    if (!response.ok || body.success !== true) {
       return {
         ok: false,
-        error: {
-          code: "INTERNAL_ERROR",
-          message: "Unexpected session response.",
-          status: response.status,
-        },
+        error: toError(response, body, "Could not unlink wallet."),
       };
     }
-    return { ok: true, user: { id: user.id, email: user.email } };
+    const parsed = parseAuthUser(body.user, response.status);
+    if (!parsed.ok) return parsed;
+    return { ok: true, user: parsed.user };
   } catch {
     return {
       ok: false,

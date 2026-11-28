@@ -14,6 +14,7 @@ const PROTECTED_PAGE_PREFIXES = [
 ] as const;
 
 const PROTECTED_API_PREFIXES = [
+  "/api/auth/wallet",
   "/api/chat",
   "/api/deployments",
   "/api/mcp/keys",

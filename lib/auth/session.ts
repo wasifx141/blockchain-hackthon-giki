@@ -14,6 +14,8 @@ import { generateSessionToken, hashSecret } from "@/lib/auth/crypto";
 export type AuthUser = {
   id: string;
   email: string;
+  /** Checksummed address the user linked for MCP deploys; null until connected. */
+  linkedWalletAddress: string | null;
 };
 
 export type SessionPayload = {
@@ -101,7 +103,9 @@ async function lookupSessionByToken(
     select: {
       id: true,
       expiresAt: true,
-      user: { select: { id: true, email: true } },
+      user: {
+        select: { id: true, email: true, linkedWalletAddress: true },
+      },
     },
   });
 
@@ -113,7 +117,11 @@ async function lookupSessionByToken(
 
   return {
     sessionId: row.id,
-    user: { id: row.user.id, email: row.user.email },
+    user: {
+      id: row.user.id,
+      email: row.user.email,
+      linkedWalletAddress: row.user.linkedWalletAddress,
+    },
   };
 }
 

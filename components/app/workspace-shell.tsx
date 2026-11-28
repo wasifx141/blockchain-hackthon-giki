@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 
 import { AppSidebar } from "@/components/app/app-sidebar";
 import { AppTopbar } from "@/components/app/app-topbar";
+import { LinkedWalletSync } from "@/components/app/linked-wallet-sync";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 
 /**
@@ -16,6 +17,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
 
   return (
     <SidebarProvider>
+      <LinkedWalletSync />
       <div className="bg-aura flex min-h-screen w-full bg-background">
         <AppSidebar />
         <SidebarInset className="min-w-0 bg-transparent">

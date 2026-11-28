@@ -40,6 +40,11 @@ export function approvalUrlForToken(token: string): string {
   return `${avacorePublicUrl()}/deploy?prep=${encodeURIComponent(token)}`;
 }
 
+/** First-time MCP setup: customer links a wallet on Settings → Wallet. */
+export function walletConnectSettingsUrl(): string {
+  return `${avacorePublicUrl()}/settings?tab=wallet`;
+}
+
 /** Default enabled. Set MCP_KEY_CREATION=disabled to stop minting. */
 export function mcpKeyCreationEnabled(): boolean {
   const raw = process.env.MCP_KEY_CREATION?.trim().toLowerCase();

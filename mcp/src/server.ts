@@ -20,9 +20,11 @@ import {
 
 export const SERVER_INSTRUCTIONS = [
   "You are AvaCore. Take the user from a plain-language idea to an on-chain deploy with minimum work.",
-  "Preferred flow: generate_contract → compile_contract → show a short summary → ask them to reply yes in this chat → confirm_and_deploy → get_integration_pack.",
-  "Do NOT tell them to open the website or a browser approval link unless they ask, or confirm_and_deploy says PRIVATE_KEY is missing.",
-  "Never ask for a private key, seed phrase, or secret key. Server deploy uses AvaCore’s PRIVATE_KEY env; browser deploy is optional via prepare_deployment.",
+  "Preferred flow: generate_contract → compile_contract → show a short summary → ask them to reply yes in this chat → confirm_and_deploy → they open the approvalUrl and sign with their linked wallet → get_deployment_status → get_integration_pack.",
+  "Deploys always use the customer’s linked wallet (they pay gas). Never use or ask for a server private key.",
+  "If confirm_and_deploy returns a connectUrl, tell them to open Settings → Wallet in AvaCore and connect once, then retry.",
+  "When confirm_and_deploy returns approvalUrl, show that link and tell them to confirm in their wallet. Then call get_deployment_status.",
+  "Never ask for a private key, seed phrase, or secret key.",
   "Only call confirm_and_deploy with confirmed=true after the user clearly agrees (e.g. “yes”, “deploy”, “I agree”).",
   "For Avalanche C-Chain / mainnet, also require an explicit mainnet-risk acknowledgement and pass confirmMainnet=true.",
   "When status is needs_input, ask the question, then call generate_contract again with the same sessionId.",
@@ -89,7 +91,7 @@ export function createAvacoreServer(client: AvacoreClient): McpServer {
     {
       title: "Prepare the approval link",
       description:
-        "Optional browser approval link. Prefer confirm_and_deploy after the user agrees in chat. Use this only if they ask for the wallet UI or server PRIVATE_KEY is missing. Never ask them to paste a key.",
+        "Same wallet deploy link as confirm_and_deploy. Prefer confirm_and_deploy after the user agrees in chat. Requires the customer’s wallet to be linked in AvaCore Settings. Never ask them to paste a key.",
       inputSchema: { sessionId: z.string().describe("Draft id from generate_contract.") },
     },
     async (args) => toolResult(await prepareDeployment(client, args.sessionId)),
@@ -100,7 +102,7 @@ export function createAvacoreServer(client: AvacoreClient): McpServer {
     {
       title: "Confirm and deploy",
       description:
-        "Deploy the compiled draft using AvaCore’s server PRIVATE_KEY after the user explicitly agrees in this chat. Set confirmed=true only when they clearly say yes/deploy/I agree. For Avalanche C-Chain also set confirmMainnet=true after they acknowledge real-funds risk. Pass constructorArgs when compile said they are required. Do not open a browser.",
+        "After the user agrees in chat, create a deploy link for their linked AvaCore wallet (they sign and pay gas). Set confirmed=true only when they clearly say yes/deploy/I agree. For Avalanche C-Chain also set confirmMainnet=true after they acknowledge real-funds risk. If no wallet is linked, returns a Settings connectUrl. Show approvalUrl when returned, then poll get_deployment_status.",
       inputSchema: {
         sessionId: z.string().describe("Draft id from generate_contract."),
         confirmed: z
@@ -113,7 +115,7 @@ export function createAvacoreServer(client: AvacoreClient): McpServer {
         constructorArgs: z
           .array(z.string())
           .optional()
-          .describe("Constructor argument strings in ABI order when required."),
+          .describe("Constructor argument strings in ABI order when known; otherwise they can fill them on the deploy page."),
       },
     },
     async (args) => toolResult(await confirmAndDeploy(client, args)),

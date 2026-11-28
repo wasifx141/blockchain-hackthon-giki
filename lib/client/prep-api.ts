@@ -12,10 +12,17 @@ const EXPIRED_MESSAGE = expiredLink().userMessage;
 export const PREP_STATUS_NOTE =
   "Deployment saved. Status in Cursor may take a refresh.";
 
-export type PreparedDraft = Omit<DeployDraft, "updatedAt" | "constructorArgs">;
+export type PreparedDraft = Omit<DeployDraft, "updatedAt" | "constructorArgs"> & {
+  expectedWalletAddress?: string;
+};
 
 export type PrepLoadResult =
-  | { ok: true; draft: PreparedDraft; banner?: string }
+  | {
+      ok: true;
+      draft: PreparedDraft;
+      banner?: string;
+      expectedWalletAddress?: string;
+    }
   | { ok: false; message: string };
 
 function text(value: unknown): string | undefined {
@@ -55,6 +62,7 @@ export function prepDraftFromPayload(body: unknown): PrepLoadResult {
   const simulation = normalizeSimulationModel(fields.simulation);
   const summary = text(fields.summary);
   const sessionId = text(fields.sessionId) ?? text(row.sessionId);
+  const expectedWalletAddress = text(fields.expectedWalletAddress);
   const draft: PreparedDraft = {
     contractSource,
     contractName,
@@ -62,10 +70,16 @@ export function prepDraftFromPayload(body: unknown): PrepLoadResult {
     ...(summary ? { summary } : {}),
     ...(simulation ? { simulation } : {}),
     ...(sessionId ? { sessionId } : {}),
+    ...(expectedWalletAddress ? { expectedWalletAddress } : {}),
   };
   const banner =
     fields.sessionStatus === "deployed" ? userMessage : undefined;
-  return { ok: true, draft, ...(banner ? { banner } : {}) };
+  return {
+    ok: true,
+    draft,
+    ...(banner ? { banner } : {}),
+    ...(expectedWalletAddress ? { expectedWalletAddress } : {}),
+  };
 }
 
 export async function loadPreparedDraft(token: string): Promise<PrepLoadResult> {

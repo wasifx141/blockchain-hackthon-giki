@@ -208,14 +208,24 @@ export function expiredLink(sessionId?: string, canPrepare = false): McpEnvelope
   });
 }
 
-export function waitingForSignature(sessionId: string, url: string): McpEnvelope {
+export function waitingForSignature(
+  sessionId: string,
+  url: string,
+  linkedWallet?: string,
+): McpEnvelope {
+  const walletBit = linkedWallet
+    ? ` Sign with your linked wallet ${linkedWallet} — you pay gas from that account.`
+    : " Connect the wallet linked to your AvaCore account and confirm — you pay gas.";
   return envelope({
     status: "ok",
     sessionId,
-    userMessage: `Optional browser approval link: ${url}. Prefer asking the user to reply “yes, deploy” in Cursor, then call confirm_and_deploy. Do not ask them to paste a private key.`,
+    userMessage: `Open this deploy link and confirm in your wallet: ${url}.${walletBit} Never paste a private key.`,
     nextStep:
-      "If they agree in chat, call confirm_and_deploy with confirmed=true. Only tell them to open the link if they ask for the wallet UI.",
-    data: { approvalUrl: url },
+      "Show the approvalUrl to the user. After they confirm in the browser, call get_deployment_status. Do not ask for a private key.",
+    data: {
+      approvalUrl: url,
+      ...(linkedWallet ? { linkedWalletAddress: linkedWallet } : {}),
+    },
   });
 }
 
@@ -225,7 +235,7 @@ export function packBeforeDeploy(sessionId: string, url?: string): McpEnvelope {
     return {
       ...waiting,
       nextStep:
-        "Do not invent an address. Prefer confirm_and_deploy after they agree in chat, then get_deployment_status.",
+        "Do not invent an address. Show the approvalUrl, then call get_deployment_status after they sign.",
     };
   }
   return envelope({
@@ -243,7 +253,7 @@ export function confirmDeployNeedsAgreement(sessionId: string): McpEnvelope {
     status: "needs_input",
     sessionId,
     userMessage:
-      "I won’t deploy until you explicitly agree. Reply something like “yes, deploy” and I’ll broadcast it from the server key.",
+      "I won’t deploy until you explicitly agree. Reply something like “yes, deploy” and I’ll send a link so your linked wallet can sign.",
     nextStep:
       "Show the summary again. When the user clearly agrees, call confirm_and_deploy with confirmed=true.",
   });
@@ -253,21 +263,32 @@ export function confirmDeployNeedsMainnetAck(sessionId: string, chainName: strin
   return envelope({
     status: "needs_input",
     sessionId,
-    userMessage: `${chainName} spends real funds. Reply that you understand the mainnet risk and want to deploy, then I’ll continue.`,
+    userMessage: `${chainName} spends real funds from your wallet. Reply that you understand the mainnet risk and want to deploy, then I’ll continue.`,
     nextStep:
       "When they acknowledge mainnet risk, call confirm_and_deploy with confirmed=true and confirmMainnet=true.",
   });
 }
 
-export function confirmDeployMissingKey(sessionId: string): McpEnvelope {
+export function confirmDeployNeedsWallet(
+  sessionId: string,
+  connectUrl: string,
+): McpEnvelope {
   return envelope({
-    status: "failed",
+    status: "needs_input",
     sessionId,
-    userMessage:
-      "Server deploy isn’t configured. Set PRIVATE_KEY in AvaCore’s .env.local (0x-prefixed), restart the app, then try again. Or use prepare_deployment for a browser wallet link.",
+    userMessage: `Connect your wallet once in AvaCore before Cursor can deploy with your account: ${connectUrl}. After it’s linked, say “yes, deploy” again.`,
     nextStep:
-      "Tell the user to set PRIVATE_KEY for Cursor deploy, or call prepare_deployment for a wallet UI link.",
+      "Show the connectUrl. When they say the wallet is linked, call confirm_and_deploy again with confirmed=true.",
+    data: { connectUrl },
   });
+}
+
+/** @deprecated Server-key deploy removed; kept so old call sites compile until cleaned up. */
+export function confirmDeployMissingKey(sessionId: string): McpEnvelope {
+  return confirmDeployNeedsWallet(
+    sessionId,
+    "open Settings → Wallet in AvaCore",
+  );
 }
 
 export function approvalConflict(sessionId: string): McpEnvelope {

@@ -42,16 +42,19 @@ enum EmailVerificationPurpose {
 
 /// Authenticated account. Wallet connection is separate from this identity.
 model User {
-  id              String         @id @default(uuid()) @db.Uuid
-  email           String         @unique
-  emailVerifiedAt DateTime?      @map("email_verified_at") @db.Timestamptz(6)
-  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
-  sessions        Session[]
-  deployments     Deployment[]
-  chatSessions    ChatSession[]
-  mcpApiKeys      McpApiKey[]
+  id                  String         @id @default(uuid()) @db.Uuid
+  email               String         @unique
+  emailVerifiedAt     DateTime?      @map("email_verified_at") @db.Timestamptz(6)
+  /// Wallet the user linked once for MCP / Cursor deploys. Not a private key.
+  linkedWalletAddress String?        @map("linked_wallet_address")
+  createdAt           DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  sessions            Session[]
+  deployments         Deployment[]
+  chatSessions        ChatSession[]
+  mcpApiKeys          McpApiKey[]
 
+  @@index([linkedWalletAddress], map: "users_linked_wallet_address_idx")
   @@map("users")
 }
 

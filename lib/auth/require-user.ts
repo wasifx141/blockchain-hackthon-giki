@@ -17,6 +17,7 @@ function toAuthenticated(session: SessionPayload): AuthenticatedUser {
   return {
     id: session.user.id,
     email: session.user.email,
+    linkedWalletAddress: session.user.linkedWalletAddress,
     sessionId: session.sessionId,
   };
 }

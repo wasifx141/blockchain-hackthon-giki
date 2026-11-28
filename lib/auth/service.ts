@@ -21,6 +21,25 @@ import {
   type AuthUser,
 } from "@/lib/auth/session";
 import { NextResponse } from "next/server";
+import { getAddress, isAddress } from "viem";
+
+const USER_SELECT = {
+  id: true,
+  email: true,
+  linkedWalletAddress: true,
+} as const;
+
+function toAuthUser(row: {
+  id: string;
+  email: string;
+  linkedWalletAddress: string | null;
+}): AuthUser {
+  return {
+    id: row.id,
+    email: row.email,
+    linkedWalletAddress: row.linkedWalletAddress,
+  };
+}
 
 export function parsePurpose(value: unknown): AuthPurpose {
   if (!isAuthPurpose(value)) {
@@ -62,7 +81,7 @@ export async function handleVerifyCode(
   const db = getDb();
   let user = await db.user.findUnique({
     where: { email },
-    select: { id: true, email: true },
+    select: USER_SELECT,
   });
 
   if (purpose === "signup") {
@@ -78,7 +97,7 @@ export async function handleVerifyCode(
         email,
         emailVerifiedAt: new Date(),
       },
-      select: { id: true, email: true },
+      select: USER_SELECT,
     });
   } else {
     if (!user) {
@@ -96,6 +115,7 @@ export async function handleVerifyCode(
     }
   }
 
+  const authUser = toAuthUser(user);
   const { token, expiresAt } = await createSession({
     userId: user.id,
     userAgent: request.headers.get("user-agent"),
@@ -103,10 +123,10 @@ export async function handleVerifyCode(
 
   const response = NextResponse.json({
     success: true,
-    user: { id: user.id, email: user.email },
+    user: authUser,
   });
   attachSessionCookie(response, token, expiresAt);
-  return { response, user };
+  return { response, user: authUser };
 }
 
 export async function handleLogout(request: Request): Promise<NextResponse> {
@@ -125,5 +145,64 @@ export async function handleMe(request: Request): Promise<NextResponse> {
   return NextResponse.json({
     success: true,
     user: session.user,
+  });
+}
+
+function parseWalletAddress(value: unknown): string {
+  if (typeof value !== "string" || !value.trim()) {
+    throw new AuthError(
+      "INVALID_BODY",
+      'Field "address" must be a wallet address string.',
+      400,
+    );
+  }
+  const raw = value.trim();
+  if (!isAddress(raw)) {
+    throw new AuthError(
+      "INVALID_BODY",
+      "That does not look like a valid Ethereum address.",
+      400,
+    );
+  }
+  return getAddress(raw);
+}
+
+/** Link (or replace) the customer's deploy wallet. Address only — never a key. */
+export async function handleLinkWallet(
+  request: Request,
+  body: { address?: unknown },
+): Promise<NextResponse> {
+  const session = await getSessionFromRequest(request);
+  if (!session) {
+    throw new AuthError("UNAUTHORIZED", "Sign in to continue.", 401);
+  }
+  const address = parseWalletAddress(body.address);
+  const user = await getDb().user.update({
+    where: { id: session.user.id },
+    data: { linkedWalletAddress: address },
+    select: USER_SELECT,
+  });
+  return NextResponse.json({
+    success: true,
+    user: toAuthUser(user),
+  });
+}
+
+/** Clear the linked deploy wallet (browser disconnect does not do this alone). */
+export async function handleUnlinkWallet(
+  request: Request,
+): Promise<NextResponse> {
+  const session = await getSessionFromRequest(request);
+  if (!session) {
+    throw new AuthError("UNAUTHORIZED", "Sign in to continue.", 401);
+  }
+  const user = await getDb().user.update({
+    where: { id: session.user.id },
+    data: { linkedWalletAddress: null },
+    select: USER_SELECT,
+  });
+  return NextResponse.json({
+    success: true,
+    user: toAuthUser(user),
   });
 }

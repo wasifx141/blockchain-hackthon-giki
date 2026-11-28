@@ -163,6 +163,9 @@ export function DeployPanel() {
   const [prepNotice, setPrepNotice] = useState<string | null>(null);
   const [prepBanner, setPrepBanner] = useState<string | null>(null);
   const [prepStatusNote, setPrepStatusNote] = useState<string | null>(null);
+  const [expectedWalletAddress, setExpectedWalletAddress] = useState<
+    string | null
+  >(null);
 
   useEffect(() => {
     const pending = loadUnsavedDeploy();
@@ -236,6 +239,7 @@ export function DeployPanel() {
     setHydratedDraft(false);
     setPrepNotice(null);
     setPrepBanner(null);
+    setExpectedWalletAddress(null);
     setDraft(null);
     setSource("");
     setContractName("");
@@ -262,6 +266,7 @@ export function DeployPanel() {
       setContractName(saved.contractName);
       setTargetChainId(saved.chainId);
       setPrepBanner(loaded.banner ?? null);
+      setExpectedWalletAddress(loaded.expectedWalletAddress ?? null);
       setPrepNotice(null);
       pendingPrepCompile.current = prepToken;
       setStep("draft");
@@ -368,9 +373,14 @@ export function DeployPanel() {
     ],
   );
 
-  const canOpenWallet = allGatesPass(gates);
+  const walletMatchesExpected =
+    !expectedWalletAddress ||
+    !address ||
+    address.toLowerCase() === expectedWalletAddress.toLowerCase();
+
+  const canOpenWallet = allGatesPass(gates) && walletMatchesExpected;
   /** Advance to Review once every gate except immutability ack is green. */
-  const canEnterReview = preReviewGatesPass(gates);
+  const canEnterReview = preReviewGatesPass(gates) && walletMatchesExpected;
 
   // Persist constructor args whenever the user edits them.
   useEffect(() => {
@@ -1059,6 +1069,17 @@ export function DeployPanel() {
       });
       return;
     }
+    if (
+      expectedWalletAddress &&
+      address &&
+      address.toLowerCase() !== expectedWalletAddress.toLowerCase()
+    ) {
+      setFlowError({
+        code: "INTERNAL_ERROR",
+        message: `Switch to your linked wallet ${expectedWalletAddress} to deploy this Cursor session.`,
+      });
+      return;
+    }
 
     setFlowError(null);
     handledTxHashRef.current = null;
@@ -1083,10 +1104,12 @@ export function DeployPanel() {
       gas,
     });
   }, [
+    address,
     artifacts,
     artifactsCurrent,
     canOpenWallet,
     constructorParsed,
+    expectedWalletAddress,
     deployContract,
     simulation,
     unsavedDeploy,
@@ -1257,6 +1280,20 @@ export function DeployPanel() {
       {prepToken && prepBanner && step !== "success" ? (
         <section className="mb-5 rounded-2xl border border-border bg-card px-4 py-3 shadow-soft">
           <p className="text-sm leading-6 text-muted-foreground">{prepBanner}</p>
+        </section>
+      ) : null}
+      {prepToken &&
+      expectedWalletAddress &&
+      isConnected &&
+      address &&
+      !walletMatchesExpected &&
+      step !== "success" ? (
+        <section className="mb-5 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 shadow-soft">
+          <p className="text-sm leading-6 text-foreground">
+            This Cursor deploy is linked to{" "}
+            <span className="font-mono text-xs">{expectedWalletAddress}</span>.
+            Switch to that wallet to continue — you pay gas from your account.
+          </p>
         </section>
       ) : null}
       {unsavedDeploy && step !== "success" && step !== "verifying" ? (
