@@ -33,6 +33,7 @@ export function SiteNav() {
               ["#chains", "Networks"],
               ["#security", "Security"],
               ["#customers", "Field notes"],
+              ["#pricing", "Pricing"],
             ] as const
           ).map(([h, l]) => (
             <a key={h} href={h} className={navLinkClass}>

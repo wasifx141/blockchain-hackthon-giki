@@ -304,6 +304,116 @@ export function LandingPage() {
         </div>
       </section>
 
+      <section id="pricing" className="scroll-mt-14">
+        <div className="mx-auto max-w-7xl px-6 py-32 md:px-11">
+          <Eyebrow n="04">Pricing</Eyebrow>
+          <div className="mt-10 grid gap-6 lg:grid-cols-[1fr_1.15fr] lg:items-end">
+            <h2 className="font-display text-5xl leading-[1] text-foreground sm:text-7xl">
+              Start free.
+              <br />
+              <em className="text-muted-foreground">Scale when you ship.</em>
+            </h2>
+            <p className="max-w-md text-base leading-relaxed text-muted-foreground lg:justify-self-end lg:text-right">
+              Testnets are free. Upgrade when you need mainnet, unlimited
+              deploys, and full AI assistance.
+            </p>
+          </div>
+
+          <div className="mt-14 grid gap-6 md:grid-cols-2 md:items-stretch lg:mx-auto lg:max-w-4xl">
+            <div className="glass flex flex-col rounded-3xl border p-8 sm:p-10">
+              <div className="flex items-baseline justify-between gap-4">
+                <h3 className="text-xl font-semibold text-foreground">Free</h3>
+                <span className="eyebrow">Testnets</span>
+              </div>
+              <div className="mt-6 flex items-baseline gap-1">
+                <span className="font-display text-5xl text-foreground tabular-nums">
+                  $0
+                </span>
+                <span className="text-sm text-muted-foreground">/ forever</span>
+              </div>
+              <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+                Everything you need to learn, prototype, and ship to testnet.
+              </p>
+              <ul className="mt-8 flex flex-1 flex-col gap-3.5">
+                {[
+                  "5 deployments per month",
+                  "5 AI contract generations via MCP",
+                  "Testnets only",
+                  "Basic simulation & dashboard",
+                ].map((f) => (
+                  <li
+                    key={f}
+                    className="flex items-start gap-3 text-sm text-foreground"
+                  >
+                    <Check
+                      className="mt-0.5 size-4 shrink-0 text-success"
+                      strokeWidth={2.5}
+                    />
+                    {f}
+                  </li>
+                ))}
+              </ul>
+              <Link
+                href="/sign-up"
+                className="mt-10 inline-flex h-12 items-center justify-center rounded-full border px-8 text-sm font-medium text-foreground transition-[background,transform] hover:bg-card active:scale-[0.98]"
+              >
+                Get Started
+              </Link>
+            </div>
+
+            <div className="relative flex flex-col rounded-3xl border border-primary/40 bg-primary-soft p-8 shadow-elevated sm:p-10">
+              <div
+                aria-hidden
+                className="pointer-events-none absolute inset-x-8 top-0 h-px bg-linear-to-r from-transparent via-primary/60 to-transparent"
+              />
+              <div className="flex items-baseline justify-between gap-4">
+                <h3 className="text-xl font-semibold text-foreground">Pro</h3>
+                <span className="rounded-full bg-primary px-3 py-0.5 font-mono text-[11px] font-medium uppercase tracking-wide text-primary-foreground">
+                  Recommended
+                </span>
+              </div>
+              <div className="mt-6 flex items-baseline gap-1">
+                <span className="font-display text-5xl text-foreground tabular-nums">
+                  $19
+                </span>
+                <span className="text-sm text-muted-foreground">/ month</span>
+              </div>
+              <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+                Unlimited power for teams shipping to mainnet with confidence.
+              </p>
+              <ul className="mt-8 flex flex-1 flex-col gap-3.5">
+                {[
+                  "Unlimited deployments",
+                  "Unlimited AI generations & MCP",
+                  "All chains — including mainnet",
+                  "One-click verification",
+                  "Activity feed",
+                  "Priority support",
+                ].map((f) => (
+                  <li
+                    key={f}
+                    className="flex items-start gap-3 text-sm text-foreground"
+                  >
+                    <Check
+                      className="mt-0.5 size-4 shrink-0 text-primary"
+                      strokeWidth={2.5}
+                    />
+                    {f}
+                  </li>
+                ))}
+              </ul>
+              <Link
+                href="/sign-up"
+                className="mt-10 inline-flex h-12 items-center justify-center gap-2 rounded-full bg-gradient-primary px-8 text-sm font-medium text-primary-foreground shadow-(--shadow-button) transition-transform hover:-translate-y-0.5 active:scale-[0.98]"
+              >
+                Upgrade to Pro
+                <ArrowUpRight className="size-4" />
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section className="px-6 md:px-11">
         <div className="mx-auto max-w-7xl">
           <div className="relative overflow-hidden rounded-[2rem] bg-primary px-8 py-32 text-primary-foreground shadow-elevated md:px-24">
