@@ -68,7 +68,7 @@ Edit both env files:
 | `DATABASE_URL` | Next.js API | Neon **pooled** connection string (runtime) |
 | `DATABASE_URL_UNPOOLED` | Prisma CLI | Neon **direct** URL for `db push` / migrate |
 | `RESEND_API_KEY` | Auth email | From [resend.com](https://resend.com/api-keys) |
-| `AUTH_EMAIL_FROM` | Auth email | Dev: `AvaCore <onboarding@resend.dev>` |
+| `AUTH_EMAIL_FROM` | Auth email | `AvaCore <noreply@edupak.dev>` (edupak.dev verified in Resend) |
 | `AUTH_SECRET` | Auth | Peppers OTP/session hashes (`openssl rand -base64 32`) |
 
 Compiler note: solc-js is pinned to **0.8.24** (same as Foundry). See `.env.example` comment for `SOLC_VERSION`.
@@ -78,7 +78,7 @@ Compiler note: solc-js is pinned to **0.8.24** (same as Foundry). See `.env.exam
 AvaCore is passwordless: sign up / sign in / recover with a 6-digit email code (Resend). Sessions use an httpOnly cookie. Wallet connect remains separate for signing deploys.
 
 1. Set `RESEND_API_KEY`, `AUTH_EMAIL_FROM`, and `AUTH_SECRET` in `.env.local`.
-2. Dev can use Resend’s `onboarding@resend.dev` sender. Production needs a verified domain in Resend.
+2. Send from an edupak.dev alias (e.g. `AvaCore <noreply@edupak.dev>`) — domain must be verified in Resend.
 3. Push the latest Prisma schema (includes `User` / `Session` / ownership columns):
 
 ```bash

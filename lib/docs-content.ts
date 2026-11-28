@@ -150,7 +150,7 @@ export const docs: DocPage[] = [
         head: ["Variable", "Purpose"],
         rows: [
           ["RESEND_API_KEY", "Send verification and recovery emails"],
-          ["AUTH_EMAIL_FROM", "From address (dev: onboarding@resend.dev)"],
+          ["AUTH_EMAIL_FROM", "From address (e.g. AvaCore <noreply@edupak.dev>)"],
           ["AUTH_SECRET", "Peppers OTP and session hashes (openssl rand -base64 32)"],
           ["AUTH_CODE_TTL_MINUTES", "Optional OTP lifetime (default 10)"],
           ["AUTH_SESSION_DAYS", "Optional session lifetime (default 30)"],
@@ -159,7 +159,7 @@ export const docs: DocPage[] = [
       {
         t: "note",
         tone: "warn",
-        text: "For production, verify a sending domain in the Resend dashboard and set AUTH_EMAIL_FROM to an address on that domain. The test sender only works for limited development use.",
+        text: "Verify edupak.dev in the Resend dashboard and set AUTH_EMAIL_FROM to an alias on that domain (default: AvaCore <noreply@edupak.dev>).",
       },
       { t: "h2", id: "protect", text: "Protected surfaces" },
       {

@@ -29,7 +29,7 @@ export const AUTH_CODE_RATE_LIMIT_MAX = 5;
 export const AUTH_CODE_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
 
 export const AUTH_EMAIL_FROM =
-  process.env.AUTH_EMAIL_FROM?.trim() || "AvaCore <onboarding@resend.dev>";
+  process.env.AUTH_EMAIL_FROM?.trim() || "AvaCore <noreply@edupak.dev>";
 
 export type AuthPurpose = "signup" | "signin" | "recovery";
 
