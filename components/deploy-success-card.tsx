@@ -23,11 +23,14 @@ import { getSupportedChain } from "@/lib/chains";
 type DeploySuccessCardProps = {
   record: DeploymentRecord;
   ownerAddress: string;
+  /** Shown when the deploy saved but the MCP session could not be marked. */
+  statusNote?: string | null;
 };
 
 export function DeploySuccessCard({
   record,
   ownerAddress,
+  statusNote,
 }: DeploySuccessCardProps) {
   const chain = getSupportedChain(record.chainId);
   const explorerAddress = chain
@@ -65,6 +68,11 @@ export function DeploySuccessCard({
                 <code className="font-mono text-xs">owner()</code> all checked
                 out.
               </p>
+              {statusNote ? (
+                <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                  {statusNote}
+                </p>
+              ) : null}
             </div>
           </div>
 

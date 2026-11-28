@@ -90,7 +90,7 @@ export function CodeBlock({
     >
       <div className="flex items-center gap-3 border-b border-ink-border bg-[oklch(0.12_0.004_80)] px-4 py-2.5">
         <div className="flex items-center gap-1.5" aria-hidden>
-          <span className="size-2.5 rounded-full bg-[#ff5f57]/span>
+          <span className="size-2.5 rounded-full bg-[#ff5f57]" />
           <span className="size-2.5 rounded-full bg-[#febc2e]" />
           <span className="size-2.5 rounded-full bg-[#28c840]" />
         </div>

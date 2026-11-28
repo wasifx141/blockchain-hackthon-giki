@@ -482,6 +482,21 @@ async function chatCompletionOnProvider(
   }
 }
 
+export type ChatCompletionFn = (
+  options: ChatCompletionOptions,
+  configOverrides?: Partial<AiClientConfig>,
+) => Promise<ChatCompletionResult>;
+
+let chatCompletionOverride: ChatCompletionFn | null = null;
+
+/**
+ * Test-only hook. Pass null to restore the real provider client.
+ * Production routes never call this.
+ */
+export function setChatCompletionForTests(fn: ChatCompletionFn | null): void {
+  chatCompletionOverride = fn;
+}
+
 /**
  * Call an OpenAI-compatible /chat/completions endpoint.
  * When responseFormatJson is true, retries once without response_format if rejected.
@@ -491,6 +506,10 @@ export async function chatCompletion(
   options: ChatCompletionOptions,
   configOverrides: Partial<AiClientConfig> = {},
 ): Promise<ChatCompletionResult> {
+  if (chatCompletionOverride) {
+    return chatCompletionOverride(options, configOverrides);
+  }
+
   if (!options.messages?.length) {
     throw new AiClientError(
       "MISCONFIGURED",

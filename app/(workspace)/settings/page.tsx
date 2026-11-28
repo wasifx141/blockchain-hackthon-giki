@@ -18,6 +18,7 @@ import { useAccount, useChainId, useDisconnect } from "wagmi";
 
 import { OwnerChecker } from "@/components/owner-checker";
 import { PageHeader } from "@/components/app/page-header";
+import { SettingsMcpPanel } from "@/components/settings-mcp-panel";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -92,11 +93,12 @@ function initialsFromName(name: string, email: string): string {
   return "CP";
 }
 
-type SettingsTab = "profile" | "wallet" | "verify";
+type SettingsTab = "profile" | "wallet" | "verify" | "mcp";
 
 function parseTab(value: string | null): SettingsTab {
   if (value === "wallet") return "wallet";
   if (value === "verify") return "verify";
+  if (value === "mcp") return "mcp";
   return "profile";
 }
 
@@ -191,7 +193,7 @@ function SettingsPageContent() {
       <PageHeader
         eyebrow="Workspace"
         title="Settings"
-        description="Manage your profile, wallet connection, and ownership checks."
+        description="Manage your profile, wallet, ownership checks, and Cursor MCP API keys."
       />
 
       <Tabs value={tab} onValueChange={setTab} className="space-y-8">
@@ -199,6 +201,7 @@ function SettingsPageContent() {
           <TabsTrigger value="profile">Profile</TabsTrigger>
           <TabsTrigger value="wallet">Wallet</TabsTrigger>
           <TabsTrigger value="verify">Verify</TabsTrigger>
+          <TabsTrigger value="mcp">MCP</TabsTrigger>
         </TabsList>
 
         <TabsContent value="profile" className="space-y-8">
@@ -487,14 +490,19 @@ function SettingsPageContent() {
             <OwnerChecker />
           </Panel>
         </TabsContent>
+
+        <TabsContent value="mcp" className="space-y-8">
+          <SettingsMcpPanel Panel={Panel} />
+        </TabsContent>
       </Tabs>
     </div>
   );
 }
 
 /**
- * Settings — Profile, Wallet, and ownership Verify tabs.
+ * Settings — Profile, Wallet, Verify, and MCP tabs.
  * Profile persists via demo auth; email verification comes later.
+ * MCP keys are shown in full only once in React state.
  */
 export default function SettingsPage() {
   return (
@@ -504,7 +512,7 @@ export default function SettingsPage() {
           <PageHeader
             eyebrow="Workspace"
             title="Settings"
-            description="Manage your profile, wallet connection, and ownership checks."
+            description="Manage your profile, wallet, ownership checks, and Cursor MCP API keys."
           />
           <div className="h-64 animate-pulse rounded-2xl border glass" />
         </div>

@@ -6,6 +6,7 @@
  * balance / review+immutable ack. Deploy button only when every gate passes.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import type { Abi, Address, Hex } from "viem";
 import {
   useAccount,
@@ -26,22 +27,33 @@ import {
   DeployReviewCard,
 } from "@/components/deploy-review-card";
 import { DeploySuccessCard } from "@/components/deploy-success-card";
-import { DeployWizardShell } from "@/components/deploy-wizard-shell";
 import { SimulationPlayer } from "@/components/simulation/simulation-player";
+import { DeployWizardShell } from "@/components/deploy-wizard-shell";
 import {
   isCompileError,
   isCompileSuccess,
   postCompile,
 } from "@/lib/client/compile-api";
 import {
+  clearUnsavedDeploy,
   loadConstructorArgs,
   loadDeployDraft,
+  loadUnsavedDeploy,
   saveConstructorArgs,
   saveDeployDraft,
   savePendingCompileError,
+  saveUnsavedDeploy,
   type DeployDraft,
 } from "@/lib/client/deploy-draft";
-import { postDeployment } from "@/lib/client/deployments-api";
+import {
+  postDeployment,
+  type CreateDeploymentRequest,
+} from "@/lib/client/deployments-api";
+import {
+  loadPreparedDraft,
+  markPrepDeployed,
+  PREP_STATUS_NOTE,
+} from "@/lib/client/prep-api";
 import type { DeploymentRecord } from "@/lib/deployments/types";
 import {
   formatSupportedChainsList,
@@ -80,7 +92,6 @@ import { verifyDeployedContract } from "@/lib/deploy/verify-deployment";
 import { resolvePastedContractName } from "@/lib/pipeline/validate-source";
 import type { ConstructorInput } from "@/lib/pipeline/types";
 import { createFallbackPublicClient } from "@/lib/rpc/public-client";
-import { pointWalletAtProxy } from "@/lib/rpc/wallet-rpc";
 import { useMainnetRiskAck } from "@/lib/use-mainnet-risk-ack";
 
 function explorerTxUrl(chainId: number, hash: string): string | null {
@@ -89,6 +100,14 @@ function explorerTxUrl(chainId: number, hash: string): string | null {
     return null;
   }
   return `${chain.explorer.url}/tx/${hash}`;
+}
+
+function explorerAddressUrl(chainId: number, address: string): string | null {
+  const chain = getSupportedChain(chainId);
+  if (!chain) {
+    return null;
+  }
+  return `${chain.explorer.url}/address/${address}`;
 }
 
 type SimulationState =
@@ -102,7 +121,9 @@ type SimulationState =
 const EMPTY_CONSTRUCTOR_INPUTS: readonly ConstructorInput[] = [];
 
 export function DeployPanel() {
-  const { address, isConnected, connector } = useAccount();
+  const searchParams = useSearchParams();
+  const prepToken = searchParams.get("prep")?.trim() ?? "";
+  const { address, isConnected } = useAccount();
   const walletChainId = useChainId();
   const publicClient = usePublicClient({ chainId: walletChainId });
   const { switchChain, isPending: isSwitching } = useSwitchChain();
@@ -136,13 +157,40 @@ export function DeployPanel() {
   const [verifiedRecord, setVerifiedRecord] =
     useState<DeploymentRecord | null>(null);
   const [verifiedOwner, setVerifiedOwner] = useState<string | null>(null);
+  /** Confirmed tx that still needs a database row. Retrying this does not send gas. */
+  const [unsavedDeploy, setUnsavedDeploy] =
+    useState<CreateDeploymentRequest | null>(null);
+  const [savingRecord, setSavingRecord] = useState(false);
+  const [prepNotice, setPrepNotice] = useState<string | null>(null);
+  const [prepBanner, setPrepBanner] = useState<string | null>(null);
+  const [prepStatusNote, setPrepStatusNote] = useState<string | null>(null);
+
+  useEffect(() => {
+    const pending = loadUnsavedDeploy();
+    if (!pending) {
+      return;
+    }
+    setUnsavedDeploy(pending);
+    setStep("failed");
+    setFlowError({
+      code: "DB_ERROR",
+      message: `${pending.contractName} is already on-chain at ${pending.contractAddress}. Retry save does not send another transaction.`,
+      causeCode: "DB_ERROR",
+    });
+  }, []);
 
   const compileAbortRef = useRef<AbortController | null>(null);
+  /** Token whose compile has already started. Stops Strict Mode from compiling twice. */
+  const prepCompileStarted = useRef<string | null>(null);
+  /** Set only after a prep fetch writes the prepared source into state. */
+  const pendingPrepCompile = useRef<string | null>(null);
+  const prepTokenRef = useRef(prepToken);
+  prepTokenRef.current = prepToken;
+  const prepCompletedRef = useRef<string | null>(null);
   const simulateGenRef = useRef(0);
   const verifyGenRef = useRef(0);
   /** Prevents remount / Strict Mode from re-saving the same confirmed tx. */
   const handledTxHashRef = useRef<string | null>(null);
-  const walletRpcReadyRef = useRef<number | null>(null);
 
   const {
     data: receipt,
@@ -165,20 +213,67 @@ export function DeployPanel() {
   });
 
   useEffect(() => {
-    const loaded = loadDeployDraft();
-    setDraft(loaded);
-    if (loaded) {
-      setSource(loaded.contractSource);
-      setContractName(loaded.contractName);
-      setTargetChainId(loaded.chainId);
+    let cancelled = false;
+
+    if (!prepToken) {
+      const loaded = loadDeployDraft();
+      setDraft(loaded);
+      if (loaded) {
+        setSource(loaded.contractSource);
+        setContractName(loaded.contractName);
+        setTargetChainId(loaded.chainId);
+      }
+      setPrepNotice(null);
+      setPrepBanner(null);
+      setStep("draft");
+      setHydratedDraft(true);
+      return () => {
+        compileAbortRef.current?.abort();
+      };
     }
-    setStep("draft");
-    setHydratedDraft(true);
+
+    pendingPrepCompile.current = null;
+    prepCompileStarted.current = null;
+    setHydratedDraft(false);
+    setPrepNotice(null);
+    setPrepBanner(null);
+    setDraft(null);
+    setSource("");
+    setContractName("");
+    setArtifacts(null);
+    setArtifactsFingerprint(null);
+    setFlowError(null);
+    setConstructorArgs([]);
+
+    void (async () => {
+      const loaded = await loadPreparedDraft(prepToken);
+      if (cancelled) return;
+      if (!loaded.ok) {
+        setDraft(null);
+        setSource("");
+        setContractName("");
+        setPrepNotice(loaded.message);
+        setStep("draft");
+        setHydratedDraft(true);
+        return;
+      }
+      const saved = saveDeployDraft(loaded.draft);
+      setDraft(saved);
+      setSource(saved.contractSource);
+      setContractName(saved.contractName);
+      setTargetChainId(saved.chainId);
+      setPrepBanner(loaded.banner ?? null);
+      setPrepNotice(null);
+      pendingPrepCompile.current = prepToken;
+      setStep("draft");
+      setHydratedDraft(true);
+    })();
 
     return () => {
+      cancelled = true;
       compileAbortRef.current?.abort();
     };
-  }, []);
+  }, [prepToken]);
 
   const targetChain = getSupportedChain(targetChainId);
   const conversionLocked = draft?.conversionLocked === true;
@@ -319,6 +414,10 @@ export function DeployPanel() {
     if (!artifactsCurrent || !artifacts) {
       return;
     }
+    // Hold the failed/retry UI while an on-chain deploy still needs saving.
+    if (unsavedDeploy) {
+      return;
+    }
     if (
       step === "deploying" ||
       step === "confirming" ||
@@ -344,7 +443,7 @@ export function DeployPanel() {
     if (step !== "gating") {
       setStep("gating");
     }
-  }, [artifactsCurrent, artifacts, canEnterReview, step]);
+  }, [artifactsCurrent, artifacts, canEnterReview, step, unsavedDeploy]);
 
   // Run / re-run simulation when prerequisites are met (debounced to avoid
   // hammering public Fuji RPCs while typing constructor args).
@@ -471,6 +570,10 @@ export function DeployPanel() {
   );
 
   const invalidateCompile = useCallback(() => {
+    // Never drop a confirmed but unsaved deploy — that would force a second fee.
+    if (unsavedDeploy || loadUnsavedDeploy()) {
+      return;
+    }
     compileAbortRef.current?.abort();
     compileAbortRef.current = null;
     simulateGenRef.current += 1;
@@ -485,7 +588,7 @@ export function DeployPanel() {
     setFlowError(null);
     resetDeploy();
     setStep("draft");
-  }, [resetDeploy]);
+  }, [resetDeploy, unsavedDeploy]);
 
   const onDraftFieldChange = useCallback(
     (patch: Partial<{ source: string; contractName: string; chainId: number }>) => {
@@ -623,7 +726,7 @@ export function DeployPanel() {
       }
 
       const gas = receiptGasFields(receipt);
-      const saved = await postDeployment({
+      const body: CreateDeploymentRequest = {
         walletAddress: result.owner,
         contractAddress: result.address,
         contractName: artifacts.contractName,
@@ -644,7 +747,11 @@ export function DeployPanel() {
           : {}),
         ...gas,
         deployedAt: Date.now(),
-      });
+      };
+      // Keep the confirmed deploy even if this POST fails, so retry is free.
+      saveUnsavedDeploy(body);
+      setUnsavedDeploy(body);
+      const saved = await postDeployment(body);
 
       if (verifyGenRef.current !== gen) {
         return;
@@ -654,15 +761,27 @@ export function DeployPanel() {
         setStep("failed");
         setFlowError({
           code: "DB_ERROR",
-          message: saved.message,
+          message: `${saved.message} ${artifacts.contractName} is already on-chain at ${result.address}. Retry save does not send another transaction.`,
           causeCode: saved.code,
         });
         setVerifiedRecord(null);
         setVerifiedOwner(null);
+        // Mark this hash handled so a re-render does not send it again.
+        // The stored payload is what Retry save posts.
+        handledTxHashRef.current = deployTxHash.toLowerCase();
         return;
       }
+      clearUnsavedDeploy();
+      setUnsavedDeploy(null);
 
       handledTxHashRef.current = deployTxHash.toLowerCase();
+      const token = prepTokenRef.current;
+      if (token && prepCompletedRef.current !== saved.deployment.id) {
+        prepCompletedRef.current = saved.deployment.id;
+        const marked = await markPrepDeployed(token, saved.deployment.id);
+        if (verifyGenRef.current !== gen) return;
+        if (!marked) setPrepStatusNote(PREP_STATUS_NOTE);
+      }
       setVerifiedRecord(saved.deployment);
       setVerifiedOwner(result.owner);
       setStep("success");
@@ -684,6 +803,16 @@ export function DeployPanel() {
     resetDeploy,
   ]);
   const handleCompile = useCallback(async () => {
+    if (unsavedDeploy || loadUnsavedDeploy()) {
+      setStep("failed");
+      setFlowError({
+        code: "DB_ERROR",
+        message:
+          "Finish saving the on-chain contract first. Compile is locked until Retry save succeeds.",
+        causeCode: "DB_ERROR",
+      });
+      return;
+    }
     compileAbortRef.current?.abort();
     const controller = new AbortController();
     compileAbortRef.current = controller;
@@ -854,11 +983,69 @@ export function DeployPanel() {
     draft?.originalDeploymentId,
     resetDeploy,
     persistDraftEdits,
+    unsavedDeploy,
   ]);
 
-  const handleDeploy = useCallback(async () => {
+  useEffect(() => {
+    if (!hydratedDraft || !prepToken) return;
+    if (pendingPrepCompile.current !== prepToken) return;
+    if (prepCompileStarted.current === prepToken) return;
+    if (!source.trim() || !contractName.trim()) return;
+    prepCompileStarted.current = prepToken;
+    pendingPrepCompile.current = null;
+    void handleCompile();
+  }, [hydratedDraft, prepToken, source, contractName, handleCompile]);
+
+  const retrySave = useCallback(async () => {
+    const body = unsavedDeploy ?? loadUnsavedDeploy();
+    if (!body || savingRecord) {
+      return;
+    }
+    const gen = ++verifyGenRef.current;
+    setSavingRecord(true);
+    setFlowError(null);
+    setStep("verifying");
+    const saved = await postDeployment(body);
+    if (verifyGenRef.current !== gen) {
+      setSavingRecord(false);
+      return;
+    }
+    setSavingRecord(false);
+    if (!saved.success) {
+      saveUnsavedDeploy(body);
+      setUnsavedDeploy(body);
+      setStep("failed");
+      setFlowError({
+        code: "DB_ERROR",
+        message: `${saved.message} ${body.contractName} is already on-chain at ${body.contractAddress}. Retry save does not send another transaction.`,
+        causeCode: saved.code,
+      });
+      return;
+    }
+    clearUnsavedDeploy();
+    setUnsavedDeploy(null);
+    handledTxHashRef.current = body.txHash.toLowerCase();
+    const token = prepTokenRef.current;
+    if (token && prepCompletedRef.current !== saved.deployment.id) {
+      prepCompletedRef.current = saved.deployment.id;
+      const marked = await markPrepDeployed(token, saved.deployment.id);
+      if (verifyGenRef.current !== gen) return;
+      if (!marked) setPrepStatusNote(PREP_STATUS_NOTE);
+    }
+    setVerifiedRecord(saved.deployment);
+    setVerifiedOwner(body.walletAddress);
+    setStep("success");
+    resetDeploy();
+  }, [unsavedDeploy, savingRecord, resetDeploy]);
+
+  const handleDeploy = useCallback(() => {
+    // A confirmed deploy that failed to save must never be sent again.
+    if (unsavedDeploy || loadUnsavedDeploy()) {
+      void retrySave();
+      return;
+    }
     // Impossible to bypass from UI: re-check every gate.
-    if (!artifacts || !artifactsCurrent || !canOpenWallet || !address) {
+    if (!artifacts || !artifactsCurrent || !canOpenWallet) {
       setFlowError({
         code: "INTERNAL_ERROR",
         message:
@@ -880,61 +1067,14 @@ export function DeployPanel() {
     setVerifiedOwner(null);
     setStep("deploying");
 
-    // MetaMask's built-in Fuji RPC rate-limits eth_estimateGas and
-    // eth_getBlockByNumber. Point it at our proxy, then hand it a complete
-    // transaction so it only signs and broadcasts.
-    try {
-      const provider = (await connector?.getProvider()) as
-        | {
-            request: (args: {
-              method: string;
-              params?: unknown[];
-            }) => Promise<unknown>;
-          }
-        | undefined;
-      if (
-        provider?.request &&
-        walletRpcReadyRef.current !== artifacts.chainId
-      ) {
-        await pointWalletAtProxy(provider, artifacts.chainId);
-        walletRpcReadyRef.current = artifacts.chainId;
-      }
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      if (/reject|denied|4001/i.test(message)) {
-        setStep("ready");
-        setFlowError({
-          code: "USER_REJECTED",
-          message:
-            "The wallet needs to use ChainPilot's Fuji RPC. Approve the network prompt, then deploy again.",
-        });
-        return;
-      }
-      walletRpcReadyRef.current = artifacts.chainId;
-    }
-
+    // Gas limit only. MetaMask fills nonce and the fee on Fuji.
+    // Do not send maxFeePerGas / type eip1559: Avalanche reports fees in
+    // nAVAX, and a chain object that is only `{ id }` does not convert them
+    // to wei. MetaMask then rejects the transaction.
     const gas =
       simulation.status === "ok" && simulation.gas > BigInt(0)
         ? (simulation.gas * BigInt(120)) / BigInt(100)
-        : BigInt(3_000_000);
-
-    let nonce: number | undefined;
-    let maxFeePerGas: bigint | undefined;
-    let maxPriorityFeePerGas: bigint | undefined;
-    const rpc = createFallbackPublicClient(artifacts.chainId);
-    if (rpc) {
-      try {
-        const [nextNonce, fees] = await Promise.all([
-          rpc.getTransactionCount({ address, blockTag: "pending" }),
-          rpc.estimateFeesPerGas(),
-        ]);
-        nonce = nextNonce;
-        maxFeePerGas = fees.maxFeePerGas;
-        maxPriorityFeePerGas = fees.maxPriorityFeePerGas;
-      } catch (error) {
-        console.warn("[deploy] nonce/fee lookup failed", error);
-      }
-    }
+        : undefined;
 
     deployContract({
       abi: artifacts.abi as Abi,
@@ -942,14 +1082,6 @@ export function DeployPanel() {
       args: constructorParsed.args,
       chainId: artifacts.chainId,
       gas,
-      nonce,
-      ...(maxFeePerGas !== undefined && maxPriorityFeePerGas !== undefined
-        ? {
-            maxFeePerGas,
-            maxPriorityFeePerGas,
-            type: "eip1559" as const,
-          }
-        : {}),
     });
   }, [
     artifacts,
@@ -958,8 +1090,8 @@ export function DeployPanel() {
     constructorParsed,
     deployContract,
     simulation,
-    address,
-    connector,
+    unsavedDeploy,
+    retrySave,
   ]);
 
   const handleFixInChat = () => {
@@ -1041,7 +1173,25 @@ export function DeployPanel() {
 
   if (!hydratedDraft) {
     return (
-      <p className="text-sm text-muted-foreground">Loading draft…</p>
+      <p className="text-sm text-muted-foreground">
+        {prepToken
+          ? "Loading your prepared contract…"
+          : "Loading draft…"}
+      </p>
+    );
+  }
+
+  if (prepNotice) {
+    return (
+      <section className="rounded-2xl border border-border bg-card px-6 py-8 shadow-soft">
+        <p className="text-base font-medium text-foreground" role="alert">
+          {prepNotice}
+        </p>
+        <p className="mt-3 max-w-xl text-sm leading-6 text-muted-foreground">
+          Return to Cursor and ask for a new approval link. This page will
+          not open a different saved draft.
+        </p>
+      </section>
     );
   }
 
@@ -1105,6 +1255,80 @@ export function DeployPanel() {
         />
       }
     >
+      {prepToken && draft && step !== "success" ? (
+        <section className="mb-5 flex flex-col gap-4 rounded-2xl border border-border bg-card p-4 shadow-soft">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <p className="text-sm font-medium text-foreground">
+              {draft.contractName}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {targetChain?.name ?? `Chain ${draft.chainId}`}
+            </p>
+          </div>
+          {prepBanner ? (
+            <p className="text-sm leading-6 text-muted-foreground">{prepBanner}</p>
+          ) : null}
+          <pre className="max-h-40 overflow-auto rounded-xl bg-muted/50 p-3 font-mono text-xs leading-5 text-foreground">
+            {draft.contractSource}
+          </pre>
+          {draft.simulation ? (
+            <SimulationPlayer
+              model={draft.simulation}
+              networkName={targetChain?.name ?? draft.simulation.networkName}
+              compact
+            />
+          ) : null}
+        </section>
+      ) : null}
+      {unsavedDeploy && step !== "success" && step !== "verifying" ? (
+        <section className="mb-5 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-4 shadow-soft">
+          <p className="text-sm font-medium text-foreground">
+            {unsavedDeploy.contractName} is already on-chain. Saving the
+            record does not send another transaction or charge gas.
+          </p>
+          <p className="mt-2 break-all font-mono text-xs text-muted-foreground">
+            {explorerAddressUrl(
+              unsavedDeploy.chainId,
+              unsavedDeploy.contractAddress,
+            ) ? (
+              <a
+                href={
+                  explorerAddressUrl(
+                    unsavedDeploy.chainId,
+                    unsavedDeploy.contractAddress,
+                  )!
+                }
+                target="_blank"
+                rel="noreferrer"
+                className="text-foreground underline underline-offset-2"
+              >
+                {unsavedDeploy.contractAddress}
+              </a>
+            ) : (
+              unsavedDeploy.contractAddress
+            )}
+          </p>
+          {explorerTxUrl(unsavedDeploy.chainId, unsavedDeploy.txHash) ? (
+            <a
+              href={explorerTxUrl(unsavedDeploy.chainId, unsavedDeploy.txHash)!}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-2 inline-block text-xs text-foreground underline underline-offset-2"
+            >
+              View transaction
+            </a>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => void retrySave()}
+            disabled={savingRecord}
+            className="mt-3 inline-flex h-10 items-center justify-center rounded-xl bg-gradient-primary px-4 text-sm font-semibold text-primary-foreground shadow-button hover:opacity-95 disabled:opacity-60"
+          >
+            {savingRecord ? "Saving record…" : "Retry save"}
+          </button>
+        </section>
+      ) : null}
+
       {uiStage === "draft" ? (
         <DeployDraftStage
           draftSummary={draft?.summary}
@@ -1194,20 +1418,14 @@ export function DeployPanel() {
             immutableAck={immutableAck}
             onImmutableAckChange={setImmutableAck}
             disabled={false}
-            simulationHref={draft?.simulation ? "/simulate" : undefined}
           />
 
-          {draft?.simulation ? (
-            <div className="glass overflow-hidden rounded-2xl border p-5 shadow-soft md:p-6">
-              <SimulationPlayer
-                model={draft.simulation}
-                networkName={review.networkName}
-                compact
-              />
-            </div>
-          ) : null}
-
-          {showDeployButton ? (
+          {unsavedDeploy ? (
+            <p className="text-xs text-muted-foreground">
+              Deploy stays closed until this on-chain contract is saved. Retry
+              save does not open the wallet.
+            </p>
+          ) : showDeployButton ? (
             <button
               type="button"
               onClick={handleDeploy}
@@ -1217,7 +1435,8 @@ export function DeployPanel() {
             </button>
           ) : (
             <p className="text-xs text-muted-foreground">
-              Deploy Contract stays hidden until every safety check passes.
+              Deploy Contract stays hidden until every safety check passes —
+              confirm immutability above when ready.
             </p>
           )}
 
@@ -1285,6 +1504,7 @@ export function DeployPanel() {
             <DeploySuccessCard
               record={verifiedRecord}
               ownerAddress={verifiedOwner}
+              statusNote={prepStatusNote}
             />
           ) : null}
 
@@ -1305,7 +1525,7 @@ export function DeployPanel() {
                   )}
                 </p>
               </div>
-              {showPostCompile && artifacts && review ? (
+              {!unsavedDeploy && showPostCompile && artifacts && review ? (
                 <button
                   type="button"
                   onClick={() => {

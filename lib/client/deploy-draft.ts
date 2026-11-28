@@ -4,6 +4,7 @@
  */
 
 import type { ChatCompileError } from "@/lib/ai/types";
+import type { CreateDeploymentRequest } from "@/lib/client/deployments-api";
 import type { SimulationModel } from "@/lib/simulation/types";
 import { normalizeSimulationModel } from "@/lib/simulation/parse";
 
@@ -11,6 +12,8 @@ export const DEPLOY_DRAFT_STORAGE_KEY = "chainpilot.deployDraft.v1";
 export const CHAT_SESSION_STORAGE_KEY = "chainpilot.chatSessionId.v1";
 export const PENDING_COMPILE_ERROR_KEY = "chainpilot.pendingCompileError.v1";
 export const PENDING_REQUIREMENTS_KEY = "chainpilot.pendingRequirements.v1";
+/** Confirmed on-chain deploy whose database row has not been saved yet. */
+export const UNSAVED_DEPLOY_KEY = "chainpilot.unsavedDeploy.v1";
 
 export type DeployDraft = {
   contractSource: string;
@@ -174,6 +177,43 @@ export function loadConstructorArgs(key: {
     return value as string[];
   } catch {
     return null;
+  }
+}
+
+function isUnsavedDeploy(value: unknown): value is CreateDeploymentRequest {
+  if (!value || typeof value !== "object") return false;
+  const row = value as Partial<CreateDeploymentRequest>;
+  return (
+    typeof row.walletAddress === "string" &&
+    typeof row.contractAddress === "string" &&
+    typeof row.contractName === "string" &&
+    typeof row.chainId === "number" &&
+    typeof row.txHash === "string" &&
+    Array.isArray(row.abi)
+  );
+}
+
+/** Keep a confirmed deploy so a failed database save can be retried without a new fee. */
+export function saveUnsavedDeploy(body: CreateDeploymentRequest): void {
+  if (!canUseStorage()) return;
+  sessionStorage.setItem(UNSAVED_DEPLOY_KEY, JSON.stringify(body));
+}
+
+export function loadUnsavedDeploy(): CreateDeploymentRequest | null {
+  if (!canUseStorage()) return null;
+  const raw = sessionStorage.getItem(UNSAVED_DEPLOY_KEY);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    return isUnsavedDeploy(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearUnsavedDeploy(): void {
+  if (canUseStorage()) {
+    sessionStorage.removeItem(UNSAVED_DEPLOY_KEY);
   }
 }
 

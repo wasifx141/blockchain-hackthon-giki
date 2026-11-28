@@ -21,6 +21,18 @@ enum ChatMessageRole {
   system
 }
 
+/// Lifecycle of an MCP approval draft. Transitions never move backward to deployed.
+enum McpPrepStatus {
+  drafting
+  needs_input
+  compiled
+  awaiting_approval
+  opened
+  deployed
+  expired
+  failed
+}
+
 model Deployment {
   id                   String           @id @default(uuid()) @db.Uuid
   walletAddress        String           @map("wallet_address")
@@ -81,4 +93,64 @@ model ChatMessage {
 
   @@index([sessionId, createdAt], map: "chat_messages_session_created_idx")
   @@map("chat_messages")
+}
+
+/// Dashboard-minted MCP credential. Only the hash is stored; the plaintext is shown once.
+model McpApiKey {
+  id         String           @id @default(uuid()) @db.Uuid
+  label      String           @default("Cursor")
+  keyPrefix  String           @map("key_prefix")
+  keyHash    String           @unique @map("key_hash")
+  createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  lastUsedAt DateTime?        @map("last_used_at") @db.Timestamptz(6)
+  revokedAt  DateTime?        @map("revoked_at") @db.Timestamptz(6)
+  sessions   McpPrepSession[]
+
+  @@index([keyPrefix], map: "mcp_api_keys_prefix_idx")
+  @@map("mcp_api_keys")
+}
+
+/// Short-lived contract draft created by the MCP. The approval token opens /deploy.
+model McpPrepSession {
+  id                String         @id @default(uuid()) @db.Uuid
+  apiKeyId          String         @map("api_key_id") @db.Uuid
+  apiKey            McpApiKey      @relation(fields: [apiKeyId], references: [id], onDelete: Cascade)
+  status            McpPrepStatus  @default(drafting)
+  source            String?
+  contractName      String?        @map("contract_name")
+  chainId           Int?           @map("chain_id")
+  summary           String?
+  /// AI walkthrough (SimulationModel). Null when the model omitted it.
+  simulation        Json?
+  warnings          Json?
+  deployHints       Json?          @map("deploy_hints")
+  compileFixUsed    Boolean        @default(false) @map("compile_fix_used")
+  lastError         Json?          @map("last_error")
+  approvalTokenHash String?        @unique @map("approval_token_hash")
+  /// Recoverable so a repeated prepare can reprint the same unexpired link.
+  approvalToken     String?        @map("approval_token")
+  approvalExpiresAt DateTime?      @map("approval_expires_at") @db.Timestamptz(6)
+  openedAt          DateTime?      @map("opened_at") @db.Timestamptz(6)
+  deploymentId      String?        @map("deployment_id") @db.Uuid
+  /// Set while generate is in flight. A lock younger than 2 minutes blocks a second turn.
+  turnLock          DateTime?      @map("turn_lock") @db.Timestamptz(6)
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  messages          McpChatMessage[]
+
+  @@index([apiKeyId, updatedAt(sort: Desc)], map: "mcp_prep_sessions_key_updated_idx")
+  @@map("mcp_prep_sessions")
+}
+
+/// Durable transcript for one MCP draft. Capped to the chat history window on write.
+model McpChatMessage {
+  id        String          @id @default(uuid()) @db.Uuid
+  sessionId String          @map("session_id") @db.Uuid
+  role      ChatMessageRole
+  content   String
+  createdAt DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  session   McpPrepSession  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, createdAt], map: "mcp_chat_messages_session_created_idx")
+  @@map("mcp_chat_messages")
 }

@@ -47,8 +47,15 @@ export type ChatRequest = {
   /**
    * When true (edit/retry that cuts before the ready contract), clear
    * lastContract so the model does not revise a discarded draft.
+   * Wins over restoredLastContract.
    */
   dropLastContract?: boolean;
+  /**
+   * Server-side only (MCP generate). Replaces the in-memory contract snapshot
+   * before this turn so a restarted process still revises the saved draft.
+   * Not accepted on the public POST /api/chat body.
+   */
+  restoredLastContract?: Omit<SessionContractSnapshot, "updatedAt">;
 };
 
 /**

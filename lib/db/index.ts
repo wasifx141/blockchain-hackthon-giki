@@ -41,16 +41,20 @@ function createPrismaClient(): PrismaClient {
 }
 
 /**
- * Process-wide Prisma client (Neon HTTP adapter).
+ * Prisma client for Neon.
+ * In development, do not keep the client on globalThis. Next hot-reloads
+ * this module but the old client stays cached, so a new schema field
+ * (such as Deployment.simulation) is rejected until the process restarts.
  */
 export function getDb(): PrismaClient {
+  if (process.env.NODE_ENV !== "production") {
+    return createPrismaClient();
+  }
   if (globalForPrisma.prisma) {
     return globalForPrisma.prisma;
   }
   const client = createPrismaClient();
-  if (process.env.NODE_ENV !== "production") {
-    globalForPrisma.prisma = client;
-  }
+  globalForPrisma.prisma = client;
   return client;
 }
 

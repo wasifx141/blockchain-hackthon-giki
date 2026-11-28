@@ -343,6 +343,8 @@ export async function runChat(input: ChatRequest): Promise<ChatResponse> {
   }
   if (input.dropLastContract) {
     store.clearLastContract(sessionId);
+  } else if (input.restoredLastContract) {
+    store.setLastContract(sessionId, input.restoredLastContract);
   }
 
   const userContent = buildUserContent(

@@ -31,7 +31,7 @@ export const DEPLOY_ERROR_COPY: Record<DeployErrorCode, string> = {
     "Compilation failed. Fix the Solidity (or use Fix in chat) and compile again.",
   NO_DRAFT: "No contract draft loaded. Generate one in /chat or paste source.",
   DB_ERROR:
-    "On-chain deploy verified, but saving to the database failed. The contract is live — fix DATABASE_URL / Neon and retry saving from a redeploy, or check /api/deployments.",
+    "The contract is already on-chain, but saving the record failed. Use Retry save. That does not send another transaction or charge gas.",
   INTERNAL_ERROR: "Something went wrong in the deploy flow. Try again.",
 };
 
@@ -99,7 +99,7 @@ export function classifyWalletDeployError(error: unknown): DeployFlowError {
     return {
       code: "INTERNAL_ERROR",
       message:
-        "The wallet's Fuji RPC refused the request (rate limit on api.avax-test.network). Approve the network prompt so MetaMask uses ChainPilot's RPC, then deploy again.",
+        "The wallet's Fuji RPC refused the request. In MetaMask, set Avalanche Fuji's RPC to https://avalanche-fuji-c-chain-rpc.publicnode.com and deploy again.",
       causeCode: "RPC_RATE_LIMITED",
       details: [raw.slice(0, 280)],
     };

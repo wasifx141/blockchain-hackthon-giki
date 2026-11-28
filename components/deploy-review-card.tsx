@@ -3,9 +3,8 @@
 /**
  * Pre-deploy review: plain-English summary + immutability acknowledgment.
  */
-import Link from "next/link";
 import { motion } from "framer-motion";
-import { Lock, Rocket, Workflow } from "lucide-react";
+import { Lock, Rocket } from "lucide-react";
 
 import type { DeployReviewSnapshot } from "@/lib/deploy/types";
 import type { ConstructorInput } from "@/lib/pipeline/types";
@@ -19,8 +18,6 @@ type DeployReviewCardProps = {
   immutableAck: boolean;
   onImmutableAckChange: (value: boolean) => void;
   disabled?: boolean;
-  /** Link to the animated walkthrough (draft mode on /simulate). */
-  simulationHref?: string;
 };
 
 export function DeployReviewCard({
@@ -31,7 +28,6 @@ export function DeployReviewCard({
   immutableAck,
   onImmutableAckChange,
   disabled,
-  simulationHref,
 }: DeployReviewCardProps) {
   return (
     <motion.div
@@ -118,22 +114,6 @@ export function DeployReviewCard({
           className="sm:col-span-2 sm:border-b-0"
         />
       </dl>
-
-      {simulationHref ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 px-5 py-3.5">
-          <p className="text-sm text-muted-foreground">
-            Animated walkthrough for this contract’s logic (separate from the
-            gas dry-run above).
-          </p>
-          <Link
-            href={simulationHref}
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border bg-card px-3 text-xs font-medium text-foreground hover:bg-muted"
-          >
-            <Workflow className="size-3.5" />
-            Open full simulation
-          </Link>
-        </div>
-      ) : null}
 
       <label
         className={cn(

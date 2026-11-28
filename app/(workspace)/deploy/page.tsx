@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { MessageSquareText } from "lucide-react";
 
@@ -24,7 +25,13 @@ export default function DeployPage() {
           </Button>
         }
       />
-      <DeployPanel />
+      <Suspense
+        fallback={
+          <p className="text-sm text-muted-foreground">Loading draft…</p>
+        }
+      >
+        <DeployPanel />
+      </Suspense>
     </div>
   );
 }

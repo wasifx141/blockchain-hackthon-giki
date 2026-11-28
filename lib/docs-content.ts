@@ -343,7 +343,7 @@ export const docs: DocPage[] = [
       {
         t: "list",
         items: [
-          "Open from a deploy draft, the review step, success screen, or a deployment detail.",
+          "Open from the Simulation tab (draft), the verified success screen, or a deployment detail.",
           "Play, pause, and step through each transaction.",
           "Older deployments without a stored model show a clean empty state instead of placeholder steps.",
         ],
@@ -495,6 +495,78 @@ export const docs: DocPage[] = [
         t: "note",
         tone: "info",
         text: "Hooks work with any wagmi-compatible wallet connector. Connect a wallet in your app the same way you do in ChainPilot.",
+      },
+    ],
+  },
+  {
+    slug: "connect-mcp",
+    section: "Integrate",
+    title: "Connect MCP",
+    updated: "Nov 28, 2026",
+    lead: "Connect Cursor to ChainPilot. Describe a contract, answer a short follow-up if needed, open the approval link, and sign in your own wallet.",
+    blocks: [
+      {
+        t: "note",
+        tone: "tip",
+        text: "ChainPilot never asks for a private key. The MCP prepares the contract; your wallet signs in the browser on the approval page.",
+      },
+      { t: "h2", id: "setup", text: "One-time setup" },
+      {
+        t: "steps",
+        items: [
+          "From the repo root, run `npm install --prefix mcp`.",
+          "Start the app with `npm run dev`.",
+          "Open [Settings → MCP](/settings?tab=mcp), generate an API key, and copy it immediately. You will not be able to see it again.",
+          "Run `npm run mcp:config` to print the Cursor JSON with the absolute launcher path for this machine.",
+          "In Cursor → Settings → MCP, add the server and set `CHAINPILOT_API_KEY` to the key you copied. Reload the server.",
+        ],
+      },
+      {
+        t: "note",
+        tone: "warn",
+        text: "If the key was rejected, generate a new one in Settings, on the MCP tab, and update the Cursor config. Do not guess a key.",
+      },
+      { t: "h2", id: "cursor-json", text: "Cursor config" },
+      {
+        t: "p",
+        text: "Stdio is the path for local Cursor. The launcher uses an absolute path, so Cursor’s working directory does not matter. Replace `cp_...` with your key. Prefer the JSON from `npm run mcp:config` so the launcher path matches your machine.",
+      },
+      {
+        t: "code",
+        lang: "json",
+        file: "mcp.json",
+        code: '{\n  "mcpServers": {\n    "chainpilot": {\n      "command": "node",\n      "args": [\n        "/absolute/path/to/blockchain-hackthon-giki/mcp/bin/chainpilot-mcp.mjs"\n      ],\n      "env": {\n        "CHAINPILOT_BASE_URL": "http://localhost:3000",\n        "CHAINPILOT_API_KEY": "cp_...",\n        "CHAINPILOT_PUBLIC_URL": "http://localhost:3000"\n      }\n    }\n  }\n}',
+      },
+      { t: "h2", id: "example", text: "Example in Cursor" },
+      {
+        t: "p",
+        text: "Try a prompt like: “Create a vault contract where people can deposit and the owner can pause deposits, deploy on Fuji.”",
+      },
+      {
+        t: "list",
+        items: [
+          "Cursor calls `generate_contract`. If a detail is missing, it asks you, then calls `generate_contract` again with the same `sessionId`.",
+          "It calls `compile_contract`, then `prepare_deployment`, and returns one approval link.",
+          "You open `/deploy?prep=…`, connect your wallet, and confirm.",
+          "After you say you signed, it calls `get_deployment_status`, then `get_integration_pack`.",
+        ],
+      },
+      { t: "h2", id: "failures", text: "When something goes wrong" },
+      {
+        t: "list",
+        items: [
+          "App unreachable: start ChainPilot with `npm run dev`, then retry the same tool call.",
+          "Unsupported chain: choose Avalanche Fuji (43113, testnet), Ethereum Sepolia (11155111, testnet), Base Sepolia (84532, testnet), or Avalanche C-Chain (43114, mainnet, real AVAX).",
+          "Compile failed once: the MCP can regenerate once with that error attached.",
+          "Compile failed again: tell Cursor what to change. It will not retry the same error again.",
+          "Expired approval link: “This approval link is no longer valid. Ask for a new one and I’ll prepare a fresh link.”",
+          "Waiting for signature: open the link, connect your wallet, and confirm. ChainPilot never asks for your private key.",
+        ],
+      },
+      {
+        t: "note",
+        tone: "info",
+        text: "Optional Streamable HTTP (`npm run mcp:http` on `127.0.0.1:8787`) is for remote clients. Prefer stdio for Cursor.",
       },
     ],
   },

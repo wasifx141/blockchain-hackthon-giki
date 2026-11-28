@@ -39,12 +39,10 @@ const WAGMI_BASE_BY_ID: Partial<Record<number, Chain>> = {
  */
 function toWagmiChain(entry: SupportedChain): Chain {
   const base = WAGMI_BASE_BY_ID[entry.id];
-  // Wallet network adds should use the same-origin proxy, not Avalanche's
-  // public endpoint. Server render keeps the direct URL (no window).
-  const httpUrls =
-    typeof window !== "undefined"
-      ? [`${window.location.origin}/api/rpc/${entry.id}`]
-      : [...entry.rpcUrls];
+  // Real public RPCs. MetaMask prices and broadcasts on these.
+  // Do not point the wallet at localhost — it stays "connecting" and then
+  // rejects EIP-1559 fields.
+  const httpUrls = [...entry.rpcUrls];
 
   if (base) {
     return {
