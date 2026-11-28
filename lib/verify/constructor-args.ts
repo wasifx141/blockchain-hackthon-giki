@@ -3,30 +3,30 @@
  * Explorers expect hex without a 0x prefix.
  */
 
-import {
-  encodeAbiParameters,
-  type Abi,
-  type AbiConstructor,
-  type AbiParameter,
-} from "viem";
+import { encodeAbiParameters, type AbiParameter } from "viem";
 
 import { parseConstructorArgs } from "@/lib/deploy/preflight";
-import type { ConstructorInput } from "@/lib/pipeline/types";
+import type { Abi, ConstructorInput } from "@/lib/pipeline/types";
 
 export type EncodeConstructorArgsResult =
   | { ok: true; hexWithout0x: string }
   | { ok: false; message: string };
 
+type LooseCtor = {
+  type?: unknown;
+  inputs?: readonly { name?: string; type?: string }[];
+};
+
 function constructorInputsFromAbi(abi: Abi): ConstructorInput[] {
-  const ctor = (abi as readonly Record<string, unknown>[]).find(
+  const ctor = (abi as readonly LooseCtor[]).find(
     (item) => item.type === "constructor",
-  ) as AbiConstructor | undefined;
+  );
   if (!ctor?.inputs?.length) {
     return [];
   }
-  return ctor.inputs.map((input: AbiParameter, index: number) => ({
+  return ctor.inputs.map((input, index) => ({
     name: input.name?.trim() || `arg${index}`,
-    type: input.type,
+    type: typeof input.type === "string" ? input.type : "string",
   }));
 }
 

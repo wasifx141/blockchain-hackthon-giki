@@ -116,7 +116,11 @@ export function collectVerificationSources(
       seen.add(resolved.unit);
       try {
         sources[resolved.unit] = {
-          content: readFileSync(resolved.absolute, "utf8"),
+          // Scoped under node_modules/@openzeppelin/contracts (see resolveOpenZeppelinImport).
+          content: readFileSync(
+            /* turbopackIgnore: true */ resolved.absolute,
+            "utf8",
+          ),
         };
       } catch {
         return {

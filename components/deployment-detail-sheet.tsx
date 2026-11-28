@@ -23,6 +23,7 @@ import {
 } from "@/components/deployment-action-dialogs";
 import { DeployToOtherChain } from "@/components/deploy-to-other-chain";
 import { IntegrationPackPanel } from "@/components/integration-pack-panel";
+import { ContractTryPanel } from "@/components/contract-try-panel";
 import { VerifyOnExplorerButton } from "@/components/verify-on-explorer-button";
 import { Button } from "@/components/ui/button";
 import {
@@ -312,6 +313,8 @@ function DeploymentDetailBody({
             onChanged();
           }}
         />
+
+        <ContractTryPanel record={record} />
 
         {actions.writeHash ? (
           <p className="break-all font-mono text-[11px] text-muted-foreground">
