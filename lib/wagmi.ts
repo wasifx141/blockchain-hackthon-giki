@@ -17,13 +17,24 @@ import {
   type SupportedChain,
 } from "@/lib/chains";
 
-const walletConnectProjectId =
-  process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID ?? "";
+/**
+ * Reown documents this public projectId for localhost-only development.
+ * Create your own at https://dashboard.reown.com for anything beyond local.
+ * @see https://docs.reown.com/appkit/react/core/installation
+ */
+const REOWN_LOCALHOST_PROJECT_ID = "b56e18d47c72ab683b10814fe9495694";
 
-if (!walletConnectProjectId && process.env.NODE_ENV === "development") {
+const configuredProjectId =
+  process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID?.trim() ?? "";
+
+const walletConnectProjectId =
+  configuredProjectId || REOWN_LOCALHOST_PROJECT_ID;
+
+if (!configuredProjectId && process.env.NODE_ENV === "development") {
   console.warn(
-    "[ChainPilot] NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID is missing. " +
-      "Get one at https://cloud.walletconnect.com and add it to .env.local",
+    "[ChainPilot] NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID is unset; " +
+      "using Reown's public localhost projectId. " +
+      "Get your own at https://dashboard.reown.com for production.",
   );
 }
 
@@ -110,7 +121,7 @@ const transports = Object.fromEntries(
 
 export const config = getDefaultConfig({
   appName: "ChainPilot",
-  projectId: walletConnectProjectId || "MISSING_WALLETCONNECT_PROJECT_ID",
+  projectId: walletConnectProjectId,
   chains: wagmiChains,
   transports,
   ssr: true,

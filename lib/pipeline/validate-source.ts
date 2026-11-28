@@ -51,6 +51,35 @@ export function stripMarkdownFences(source: string): {
   return { source: trimmed, stripped: false };
 }
 
+/**
+ * OZ Ownable v5 requires `Ownable(initialOwner)`. Models often emit
+ * `Ownable()` or omit the constructor call entirely — both fail solc.
+ * Fix the common cases deterministically before validation/compile.
+ */
+export function autofixOwnableConstructor(source: string): string {
+  let result = source.replace(/\bOwnable\s*\(\s*\)/g, "Ownable(msg.sender)");
+
+  const inheritsOwnable = /\bis\s+[^{]*\bOwnable\b/.test(result);
+  const hasOwnableCall = /\bOwnable\s*\(\s*[^)\s][^)]*\s*\)/.test(result);
+  if (!inheritsOwnable || hasOwnableCall) {
+    return result;
+  }
+
+  // constructor(...) { → constructor(...) Ownable(msg.sender) {
+  if (/\bconstructor\s*\([^)]*\)\s*\{/.test(result)) {
+    return result.replace(
+      /\bconstructor\s*\(([^)]*)\)\s*\{/,
+      "constructor($1) Ownable(msg.sender) {",
+    );
+  }
+
+  // No constructor at all — insert after the contract's opening brace.
+  return result.replace(
+    /(\bcontract\s+[A-Za-z_][A-Za-z0-9_]*\b[^{]*\{)/,
+    "$1\n    constructor() Ownable(msg.sender) {}\n",
+  );
+}
+
 function extractImportPaths(source: string): string[] {
   const paths: string[] = [];
   const importRe =
@@ -193,10 +222,18 @@ export function validateSource(
     );
   }
 
-  const { source: normalizedSource, stripped } = stripMarkdownFences(source);
+  const { source: fencedSource, stripped } = stripMarkdownFences(source);
   if (stripped) {
     warnings.push(
       "Markdown code fences were stripped from the source. The AI must emit raw Solidity only.",
+    );
+  }
+
+  const beforeOwnableFix = fencedSource;
+  const normalizedSource = autofixOwnableConstructor(fencedSource);
+  if (normalizedSource !== beforeOwnableFix) {
+    warnings.push(
+      "Auto-fixed Ownable constructor to Ownable(msg.sender) (required by OpenZeppelin v5).",
     );
   }
 
@@ -294,14 +331,18 @@ export function validateSource(
     );
   }
 
-  // Soft ownership / pause guidance (warnings, not hard failures).
+  // Ownership: Ownable(msg.sender) is required after autofix in strict mode.
   if (
-    /constructor\s*\(/.test(normalizedSource) &&
+    /\bis\s+[^{]*\bOwnable\b/.test(normalizedSource) &&
     !/Ownable\s*\(\s*msg\.sender\s*\)/.test(normalizedSource)
   ) {
-    warnings.push(
-      "Constructor should set owner via Ownable(msg.sender) so the deployer owns the contract.",
-    );
+    const message =
+      "Constructor must call Ownable(msg.sender) so the deployer owns the contract.";
+    if (mode === "strict") {
+      errors.push(message);
+    } else {
+      warnings.push(message);
+    }
   }
 
   const hasPause = /\bfunction\s+pause\s*\(/.test(normalizedSource);
