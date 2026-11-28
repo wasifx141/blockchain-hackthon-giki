@@ -463,4 +463,4 @@ rules.md
 - [ ] Archive sets DB archived; Show archived reveals; on-chain contract unchanged
 - [ ] New deploy stores `source`; dashboard **Deploy to another chain** → locked `/deploy`
 - [ ] Fuji → Sepolia conversion: compile + gated deploy; row has `originalDeploymentId`
-- [ ] Missing source blocks conversion with a clear message (no AI rewrite path)
+- [ ] Missing source blocks conversion with a clear message (no AI rewrite path).
